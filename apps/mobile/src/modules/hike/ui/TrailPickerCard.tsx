@@ -1,6 +1,6 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useState, type ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useStrings, useTheme } from '../../../settings/preferences';
@@ -9,7 +9,8 @@ import type { Trail } from '../../destination-pack';
 import { fill, formatKm } from '../format';
 import type { DestinationChoice } from '../latestPack';
 import strings from '../strings';
-import { Panel, PanelButton } from './parts';
+import { MapSheet } from './MapSheet';
+import { PanelButton } from './parts';
 
 /** A small sheet from the bottom of the screen, over a scrim that closes it. */
 function Sheet({
@@ -194,9 +195,12 @@ function GroupNameField({ name, onChange }: { name: string; onChange: (name: str
 const MEMBER_NAME_MAX = 40;
 
 /**
- * Before a Hike: the Destination choice, Solo | Group, the downloaded Destination's Trails (name and distance) to choose from, the
- * simulated-walk switch for demos, and a large olive Start Hike button. A Hike needs a Trail.
- * In Group mode the start is "Start Group Hike" or "Scan to join", and needs a name.
+ * Before a Hike, on the sheet at the bottom of the map. Peek: the Destination choice, the
+ * chosen Trail (name and distance) and a large olive Start Hike button, so the Trail stays in
+ * view (Mobbin ref: komoot's start screen). Dragged up: Solo | Group, the group name and, when
+ * there are several, every Trail to choose from. A Hike needs a Trail. In Group mode the start
+ * is "Start Group Hike" or "Scan to join", and needs a name. In Simulation mode (Settings) the
+ * start says it is a simulated walk; otherwise nothing about simulation shows here.
  */
 export function TrailPickerCard({
   destinationId,
@@ -206,8 +210,7 @@ export function TrailPickerCard({
   trails,
   selectedId,
   onSelect,
-  simulate,
-  onSimulateChange,
+  simulation,
   onStart,
   mode,
   onModeChange,
@@ -223,8 +226,8 @@ export function TrailPickerCard({
   trails: readonly Trail[];
   selectedId: string | null;
   onSelect: (trailId: string) => void;
-  simulate: boolean;
-  onSimulateChange: (simulate: boolean) => void;
+  /** Simulation mode is on: Start begins a simulated walk. */
+  simulation: boolean;
   onStart: () => void;
   mode: HikeMode;
   onModeChange: (mode: HikeMode) => void;
@@ -235,74 +238,57 @@ export function TrailPickerCard({
 }) {
   const s = useStrings(strings);
   const { colors } = useTheme();
+  const selected = trails.find((trail) => trail.id === selectedId) ?? null;
 
-  return (
-    <Panel>
+  const trailRow = (trail: Trail, radio: boolean) => {
+    const isSelected = trail.id === selectedId;
+    return (
+      <Pressable
+        key={trail.id}
+        accessibilityRole={radio ? 'radio' : undefined}
+        accessibilityState={radio ? { checked: isSelected } : undefined}
+        disabled={!radio}
+        onPress={() => onSelect(trail.id)}
+        style={({ pressed }) => [
+          styles.trail,
+          {
+            backgroundColor: isSelected ? colors.tint : colors.surface,
+            borderColor: isSelected ? colors.primary : colors.line,
+            opacity: pressed ? 0.85 : 1,
+          },
+        ]}
+      >
+        {radio ? (
+          <MaterialCommunityIcons
+            name={isSelected ? 'radiobox-marked' : 'radiobox-blank'}
+            size={22}
+            color={isSelected ? colors.onTint : colors.muted}
+          />
+        ) : null}
+        <View style={[styles.tile, { backgroundColor: colors.peach }]}>
+          <MaterialCommunityIcons name="map-marker-path" size={18} color={colors.onPeach} />
+        </View>
+        <Text style={[textStyles.bodyStrong, styles.grow, { color: colors.ink }]}>{trail.name}</Text>
+        <Text style={[textStyles.bodyStrong, styles.numbers, { color: colors.ink }]}>
+          {fill(s.trailDistance, { km: formatKm(trail.distanceM) })}
+        </Text>
+      </Pressable>
+    );
+  };
+
+  const peek = (
+    <>
       <DestinationChooser
         destinationId={destinationId}
         destinations={destinations}
         onChoose={onChooseDestination}
         locked={destinationLocked}
       />
-      <HikeModeChoice mode={mode} onChange={onModeChange} />
-      {mode === 'group' ? <GroupNameField name={memberName} onChange={onMemberNameChange} /> : null}
-      <Text accessibilityRole="header" style={[textStyles.heading, { color: colors.ink }]}>
-        {s.pickTrail}
-      </Text>
       {trails.length === 0 ? (
         <Text style={[textStyles.body, { color: colors.ink }]}>{s.noTrails}</Text>
-      ) : (
-        <View accessibilityRole="radiogroup" style={styles.list}>
-          {trails.map((trail) => {
-            const selected = trail.id === selectedId;
-            return (
-              <Pressable
-                key={trail.id}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: selected }}
-                onPress={() => onSelect(trail.id)}
-                style={({ pressed }) => [
-                  styles.trail,
-                  {
-                    backgroundColor: selected ? colors.tint : colors.surface,
-                    borderColor: selected ? colors.primary : colors.line,
-                    opacity: pressed ? 0.85 : 1,
-                  },
-                ]}
-              >
-                <MaterialCommunityIcons
-                  name={selected ? 'radiobox-marked' : 'radiobox-blank'}
-                  size={22}
-                  color={selected ? colors.onTint : colors.muted}
-                />
-                <View style={[styles.tile, { backgroundColor: colors.peach }]}>
-                  <MaterialCommunityIcons name="map-marker-path" size={18} color={colors.onPeach} />
-                </View>
-                <Text style={[textStyles.bodyStrong, styles.grow, { color: colors.ink }]}>{trail.name}</Text>
-                <Text style={[textStyles.bodyStrong, styles.numbers, { color: colors.ink }]}>
-                  {fill(s.trailDistance, { km: formatKm(trail.distanceM) })}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
-
-      <View style={styles.simRow}>
-        {/* A demo aid, so it stays quiet: one muted line, the explanation read out as a hint. */}
-        <MaterialCommunityIcons name="walk" size={16} color={colors.muted} />
-        <Text style={[textStyles.label, styles.grow, { color: colors.muted }]}>{s.simulatedWalk}</Text>
-        <Switch
-          accessibilityLabel={s.simulatedWalk}
-          accessibilityHint={s.simulatedWalkHint}
-          style={styles.simSwitch}
-          value={simulate}
-          onValueChange={onSimulateChange}
-          trackColor={{ false: colors.line, true: colors.sky }}
-          thumbColor={simulate ? colors.onSky : colors.surface}
-        />
-      </View>
-
+      ) : selected ? (
+        trailRow(selected, false)
+      ) : null}
       {mode === 'group' ? (
         <View style={styles.groupButtons}>
           <PanelButton
@@ -324,15 +310,35 @@ export function TrailPickerCard({
         </View>
       ) : (
         <PanelButton
-          label={s.startHike}
-          icon="hiking"
+          label={simulation ? s.startSimulatedWalk : s.startHike}
+          icon={simulation ? 'walk' : 'hiking'}
           large
           onPress={onStart}
           disabled={selectedId === null || trails.length === 0}
         />
       )}
-    </Panel>
+    </>
   );
+
+  const more = (
+    <>
+      <HikeModeChoice mode={mode} onChange={onModeChange} />
+      {mode === 'group' ? <GroupNameField name={memberName} onChange={onMemberNameChange} /> : null}
+      {trails.length > 1 ? (
+        <>
+          <Text accessibilityRole="header" style={[textStyles.heading, { color: colors.ink }]}>
+            {s.pickTrail}
+          </Text>
+          <View accessibilityRole="radiogroup" style={styles.list}>
+            {trails.map((trail) => trailRow(trail, true))}
+          </View>
+        </>
+      ) : null}
+    </>
+  );
+
+  // Group mode needs the name field, so it opens with the rest showing.
+  return <MapSheet peek={peek} more={more} initiallyExpanded={mode === 'group'} />;
 }
 
 const styles = StyleSheet.create({
@@ -414,8 +420,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-  },
-  simSwitch: {
-    transform: [{ scale: 0.8 }],
   },
 });

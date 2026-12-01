@@ -1,80 +1,46 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useStrings, useTheme } from '../../../settings/preferences';
 import { textStyles } from '../../../theme/typography';
 import { ForecastChip } from '../../forecast';
-import { etaText, fill, formatDistance } from '../format';
+import { fill } from '../format';
 import strings from '../strings';
 import type { HikeView } from '../trail/progress';
-import { Panel, PanelButton, WAYPOINT_ICONS } from './parts';
+import { EndSuggestion } from './EndSuggestion';
+import { MapSheet } from './MapSheet';
+import { SlideToConfirm } from './SlideToConfirm';
 
 /**
- * During a Hike: the next Waypoint (type icon and name), a peach chip with the distance along
- * the Trail and the ETA, the orange progress bar, the Destination's Forecast chip (from the
- * forecast module), and End Hike (docs/plan.md, U3). The water chip can join the Forecast's row.
+ * During a Hike, at the bottom of the map (docs/plan.md, U3). Peek: the orange progress bar and
+ * the slide to end the Hike, or, back near the jump-off, the suggestion to finish. Dragged up:
+ * the Trail's name, the Destination's Forecast chip and `extra` (the Group Hike card). The next
+ * Waypoint is in its own banner at the top of the map (NextWaypointBanner).
  */
 export function HikePanel({
   destinationId,
   trailName,
   view,
   onEnd,
+  onDismissEnd,
+  extra,
 }: {
   destinationId: string;
   trailName: string;
   /** null until the first position arrives. */
   view: HikeView | null;
   onEnd: () => void;
+  onDismissEnd: () => void;
+  extra?: ReactNode;
 }) {
   const s = useStrings(strings);
   const { colors } = useTheme();
   const percent = view ? Math.round(view.progress * 100) : 0;
-  const next = view?.next ?? null;
-  const water = next?.waypoint.type === 'water';
 
-  return (
-    <Panel>
-      <Text style={[textStyles.labelStrong, { color: colors.muted }]} numberOfLines={1}>
-        {fill(s.hikeOn, { trail: trailName })}
-      </Text>
-
-      {!view ? (
-        <Text accessibilityLiveRegion="polite" style={[textStyles.body, { color: colors.ink }]}>
-          {s.waitingForPosition}
-        </Text>
-      ) : next ? (
-        <View style={styles.next} accessibilityLiveRegion="polite">
-          <View style={[styles.tile, { backgroundColor: water ? colors.sky : colors.tint, borderColor: colors.trail }]}>
-            <MaterialCommunityIcons
-              name={WAYPOINT_ICONS[next.waypoint.type]}
-              size={26}
-              color={water ? colors.onSky : colors.onTint}
-            />
-          </View>
-          <View style={styles.grow}>
-            <Text style={[textStyles.label, { color: colors.muted }]}>
-              {fill(s.nextWaypoint, { type: s[next.waypoint.type] })}
-            </Text>
-            <Text style={[textStyles.heading, { color: colors.ink }]} numberOfLines={2}>
-              {next.waypoint.name}
-            </Text>
-          </View>
-        </View>
-      ) : (
-        <Text accessibilityLiveRegion="polite" style={[textStyles.bodyStrong, { color: colors.ink }]}>
-          {view.leg === 'up' ? s.atTop : s.atJumpOff}
-        </Text>
-      )}
-
-      {next ? (
-        <View style={[styles.chip, { backgroundColor: colors.peach }]}>
-          <MaterialCommunityIcons name="map-marker-distance" size={20} color={colors.onPeach} />
-          <Text style={[styles.chipText, { color: colors.onPeach }]}>
-            {fill(s.distanceEta, { distance: formatDistance(next.distanceM), eta: etaText(s, next.etaS) })}
-          </Text>
-        </View>
-      ) : null}
-
+  const peek = view?.suggestEnd ? (
+    <EndSuggestion onEnd={onEnd} onDismiss={onDismissEnd} />
+  ) : (
+    <>
       {view ? (
         <View style={styles.progress}>
           <Text style={[textStyles.labelStrong, styles.numbers, { color: colors.ink }]}>
@@ -90,45 +56,27 @@ export function HikePanel({
           </View>
         </View>
       ) : null}
+      <SlideToConfirm label={s.slideToEnd} accessibilityLabel={s.endHike} onConfirm={onEnd} />
+    </>
+  );
 
-      <ForecastChip destinationId={destinationId} />
-
-      <PanelButton label={s.endHike} icon="flag-checkered" onPress={onEnd} />
-    </Panel>
+  return (
+    <MapSheet
+      peek={peek}
+      more={
+        <>
+          <Text style={[textStyles.labelStrong, { color: colors.muted }]} numberOfLines={2}>
+            {fill(s.hikeOn, { trail: trailName })}
+          </Text>
+          <ForecastChip destinationId={destinationId} />
+          {extra}
+        </>
+      }
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  next: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  tile: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  grow: {
-    flex: 1,
-  },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  chipText: {
-    ...textStyles.number,
-    fontSize: 22,
-    lineHeight: 26,
-  },
   progress: {
     gap: 6,
   },

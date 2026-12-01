@@ -11,8 +11,12 @@ import { SosControl } from './SosControl';
 import type { TabId } from '../modules';
 import { tabDefinition } from './tabs';
 
-/** Screen title on the left; settings and the SOS control at the top right on every screen. */
-export function Header({ tab }: { tab: TabId }) {
+/**
+ * Screen title on the left; settings and the SOS control at the top right on every screen.
+ * Floating (the Hike tab's map): no title or background, the two controls on their own opaque
+ * pills over the map, so the map reaches the top of the screen. SOS stays where it always is.
+ */
+export function Header({ tab, floating = false }: { tab: TabId; floating?: boolean }) {
   const { colors } = useTheme();
   const s = useStrings(shellStrings);
   const insets = useSafeAreaInsets();
@@ -20,16 +24,31 @@ export function Header({ tab }: { tab: TabId }) {
   const title = s[tabDefinition(tab).labelKey];
 
   return (
-    <View style={[styles.header, { paddingTop: insets.top + 8, backgroundColor: colors.page }]}>
-      <Text accessibilityRole="header" numberOfLines={1} style={[textStyles.title, styles.title, { color: colors.ink }]}>
-        {title}
-      </Text>
+    <View
+      pointerEvents="box-none"
+      style={[
+        styles.header,
+        floating ? styles.floating : null,
+        { paddingTop: insets.top + 8, backgroundColor: floating ? 'transparent' : colors.page },
+      ]}
+    >
+      {floating ? (
+        // Still read out as the screen's heading.
+        <View accessible accessibilityRole="header" accessibilityLabel={title} style={styles.title} pointerEvents="none" />
+      ) : (
+        <Text accessibilityRole="header" numberOfLines={1} style={[textStyles.title, styles.title, { color: colors.ink }]}>
+          {title}
+        </Text>
+      )}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={s.settingsButton}
         hitSlop={8}
         onPress={() => setSettingsOpen(true)}
-        style={styles.iconButton}
+        style={[
+          styles.iconButton,
+          floating ? [styles.pill, { backgroundColor: colors.surface, borderColor: colors.line }] : null,
+        ]}
       >
         <MaterialCommunityIcons name="cog-outline" size={24} color={colors.muted} />
       </Pressable>
@@ -47,8 +66,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 12,
   },
+  floating: {
+    paddingBottom: 8,
+  },
   title: {
     flex: 1,
+  },
+  pill: {
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    elevation: 3,
+    shadowColor: '#000000',
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
   },
   iconButton: {
     width: 44,

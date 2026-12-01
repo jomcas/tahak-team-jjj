@@ -3,9 +3,12 @@ import { useIsFocused } from '@react-navigation/native';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, Platform, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '../../shell/EmptyState';
-import { useStrings, useTheme } from '../../settings/preferences';
+import shellStrings from '../../i18n/shell.strings';
+import { usePreferences, useStrings, useTheme } from '../../settings/preferences';
+import { FLOATING_HEADER_HEIGHT } from '../../shell/headerMetrics';
 import { textStyles } from '../../theme/typography';
 import {
   addSimulatedMember,
@@ -53,8 +56,8 @@ import {
   type PlacedWaypoint,
 } from './trail/progress';
 import { DeviationBanner } from './ui/DeviationBanner';
-import { EndSuggestion } from './ui/EndSuggestion';
 import { HikePanel } from './ui/HikePanel';
+import { NextWaypointBanner } from './ui/NextWaypointBanner';
 import { SimulationBar } from './ui/SimulationBar';
 import { publishLiveHike } from './tools/liveHike';
 import { TrailPickerCard, type HikeMode } from './ui/TrailPickerCard';
@@ -224,7 +227,11 @@ function DestinationMap({
   const map = useRef<HikeMapHandle>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pickedTrailId, setSelectedTrailId] = useState<string | null>(null);
-  const [simulate, setSimulate] = useState(false);
+  // Simulation mode (Settings) is the only place simulated walks and their controls appear.
+  const { simulationMode: simulate, setSimulationMode } = usePreferences();
+  const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const ss = useStrings(shellStrings);
   const [mode, setMode] = useState<HikeMode>('solo');
   const [memberName, setMemberName] = useMemberName();
   const [scanning, setScanning] = useState(false);
@@ -243,8 +250,10 @@ function DestinationMap({
     : (pickable[0]?.id ?? null);
   const follow = hike !== null && unfollowedHikeId !== hike.id;
   const membersAlerting = Object.values(memberRecords).some((member) => memberStatus(member) !== 'ok');
-  const showTop = hike !== null && (hike.simulation !== null || deviation !== null || membersAlerting);
-  const topInset = showTop ? measured.top : 0;
+  // The map runs under the floating header; overlays start below it.
+  const headerBottom = insets.top + FLOATING_HEADER_HEIGHT;
+  const showTop = hike !== null || membersAlerting;
+  const topInset = headerBottom + (showTop ? measured.top : 0);
   const inset = useMemo(() => ({ top: topInset, bottom: measured.bottom }), [topInset, measured.bottom]);
 
   useEffect(() => {
@@ -298,6 +307,8 @@ function DestinationMap({
   // tahak://hike/simulate: start the simulated walk on the requested (or first) Trail.
   useEffect(() => {
     if (!pendingSimulation) return;
+    // A simulated walk only ever runs in Simulation mode, so its controls and frame show.
+    setSimulationMode(true);
     const trailId = pendingSimulation.trailId ?? pickable[0]?.id ?? null;
     if (trailId && entries.has(trailId)) {
       start(trailId, {
@@ -309,7 +320,7 @@ function DestinationMap({
     } else {
       clearPendingSimulation();
     }
-  }, [pendingSimulation, entries, pickable, start]);
+  }, [pendingSimulation, entries, pickable, start, setSimulationMode]);
 
   // Group Hike (#23). The nearby-devices permission is asked before the Hike starts, and the
   // group starts after the background-location explanation (#62) is answered, so no dialog
@@ -377,13 +388,6 @@ function DestinationMap({
     });
   }, [hike, entry]);
 
-  const confirmEnd = useCallback(() => {
-    Alert.alert(s.endConfirmTitle, s.endConfirmBody, [
-      { text: s.keepHiking, style: 'cancel' },
-      { text: s.endHike, onPress: endHike },
-    ]);
-  }, [s.endConfirmBody, s.endConfirmTitle, s.endHike, s.keepHiking]);
-
   const onBottomLayout = useCallback((event: LayoutChangeEvent) => {
     const bottom = Math.round(event.nativeEvent.layout.height) + 12;
     setInset((current) => (current.bottom === bottom ? current : { ...current, bottom }));
@@ -411,19 +415,32 @@ function DestinationMap({
         inset={inset}
       />
       {hike ? <KeepScreenOn /> : null}
+      {simulate ? (
+        // Simulation mode frames the whole map, so it can't be taken for a real Hike.
+        <View pointerEvents="none" style={[styles.simFrame, { borderColor: colors.gps }]}>
+          <View style={[styles.simTag, { top: insets.top + 18, backgroundColor: colors.gps }]}>
+            <Text style={[textStyles.labelStrong, { color: colors.onPrimary }]}>{ss.simulationTag}</Text>
+          </View>
+        </View>
+      ) : null}
       {showTop ? (
-        <View style={styles.top} onLayout={onTopLayout}>
+        <View style={[styles.top, { top: headerBottom }]} onLayout={onTopLayout} pointerEvents="box-none">
+          {hike ? (
+            // One slot: a Deviation takes the next Waypoint's place, so alerts never stack.
+            deviation ? (
+              <DeviationBanner
+                offTrailM={deviation.toTrail.offTrailM}
+                bearingDeg={deviation.toTrail.bearingToNearestDeg}
+                mapBearingDeg={mapBearingDeg}
+              />
+            ) : (
+              <NextWaypointBanner view={view} />
+            )
+          ) : null}
           {hike?.simulation ? (
             <SimulationBar walk={hike.simulation} offTrailM={offTrailM}>
               <SimulatedMemberControls onAdd={addMember} />
             </SimulationBar>
-          ) : null}
-          {deviation ? (
-            <DeviationBanner
-              offTrailM={deviation.toTrail.offTrailM}
-              bearingDeg={deviation.toTrail.bearingToNearestDeg}
-              mapBearingDeg={mapBearingDeg}
-            />
           ) : null}
           <GroupAlertBanners onShowOnMap={showMember} />
         </View>
@@ -438,12 +455,20 @@ function DestinationMap({
         onLayout={onBottomLayout}
       >
         {hike && entry ? (
-          <>
-            {view?.suggestEnd ? <EndSuggestion onEnd={endHike} onDismiss={dismiss} /> : null}
-            {hike.simulation ? null : <SimulatedMemberControls card onAdd={addMember} />}
-            <GroupHikeCard hikeId={hike.id} />
-            <HikePanel destinationId={pack.destination.id} trailName={entry.trail.name} view={view} onEnd={confirmEnd} />
-          </>
+          <HikePanel
+            destinationId={pack.destination.id}
+            trailName={entry.trail.name}
+            view={view}
+            // The slide is the confirmation; there is no dialog after it.
+            onEnd={endHike}
+            onDismissEnd={dismiss}
+            extra={
+              <>
+                <GroupHikeCard hikeId={hike.id} />
+                {simulate && !hike.simulation ? <SimulatedMemberControls card onAdd={addMember} /> : null}
+              </>
+            }
+          />
         ) : (
           <TrailPickerCard
             destinationId={pack.destination.id}
@@ -455,8 +480,7 @@ function DestinationMap({
             trails={pickable}
             selectedId={selectedTrailId}
             onSelect={setSelectedTrailId}
-            simulate={simulate}
-            onSimulateChange={setSimulate}
+            simulation={simulate}
             onStart={() => start(selectedTrailId, { simulated: simulate })}
             mode={mode}
             onModeChange={setMode}
@@ -515,9 +539,19 @@ const styles = StyleSheet.create({
   },
   top: {
     position: 'absolute',
-    top: 12,
     left: 12,
     right: 12,
     gap: 8,
+  },
+  simFrame: {
+    ...StyleSheet.absoluteFill,
+    borderWidth: 4,
+  },
+  simTag: {
+    position: 'absolute',
+    left: 16,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
 });

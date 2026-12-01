@@ -50,7 +50,9 @@ export function AppShell() {
             initialRouteName={initialTab}
             tabBar={(props) => <TabBar {...props} />}
             screenOptions={({ route }) => ({
-              header: () => <Header tab={route.name} />,
+              // The Hike tab's map runs under a floating header (map first, see Header).
+              header: () => <Header tab={route.name} floating={route.name === 'hike'} />,
+              headerTransparent: route.name === 'hike',
               animation: 'none',
             })}
           >
