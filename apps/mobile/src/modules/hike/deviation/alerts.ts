@@ -1,6 +1,8 @@
 // What happens on the phone when a Deviation starts and ends (issue #8), beyond the banner and
 // the dashed Trail line: a vibration, a sound and a system notification. All on the phone,
-// nothing over the network (ADR 0002).
+// nothing over the network (ADR 0002). Called from the Hike screen while Tahak is open, and from
+// the background location task (#62) while the screen is off or another app is in front; there
+// the notification is the alert the hiker sees.
 //
 // - Vibration: React Native's Vibration API (VIBRATE is in the manifest), three long pulses,
 //   once per Deviation. Not repeated while it lasts: the banner and the notification stay.
@@ -24,25 +26,32 @@ import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import * as Notifications from 'expo-notifications';
 import { Alert, Platform, Vibration } from 'react-native';
 
+import { DEVIATION_NOTIFICATION_ID, showsWhileOpen } from './notificationIds';
+
 export const DEVIATION_CHANNEL_ID = 'deviation';
-const NOTIFICATION_ID = 'tahak-deviation';
 /** Off, then on and off in ms: three 700 ms pulses, unlike a message's short buzz. */
 export const DEVIATION_VIBRATION = [0, 700, 250, 700, 250, 700];
 /** The Deviation banner's red (docs/plan.md, Danger), as the notification's accent. */
 const DANGER = '#A8201A';
 const DEVIATION_SOUND = require('../../../../assets/sounds/deviation_alert.wav');
 
-// The app is in front whenever a Deviation is detected (detection stops with the app), and
-// expo-notifications shows nothing in front unless asked to. On Android a notification shown
-// without "sound" gets no heads-up, so shouldPlaySound stays true; the channel has no sound.
+// While Tahak is open, expo-notifications shows nothing unless asked to. The safety alarms
+// (this Deviation, and a group member's Deviation or Flare) still pop up: on a Hike the phone
+// is often in a pocket with Tahak on screen, and a paired watch only buzzes for a posted
+// notification. Any other notification is left to the screen. This handler is the app's only
+// one and covers every notification Tahak posts. On Android a notification shown without
+// "sound" gets no heads-up, so shouldPlaySound stays true; the channels themselves are silent.
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-    priority: Notifications.AndroidNotificationPriority.MAX,
-  }),
+  handleNotification: async (notification) => {
+    const alarm = showsWhileOpen(notification.request.identifier);
+    return {
+      shouldShowBanner: alarm,
+      shouldShowList: alarm,
+      shouldPlaySound: alarm,
+      shouldSetBadge: false,
+      priority: alarm ? Notifications.AndroidNotificationPriority.MAX : Notifications.AndroidNotificationPriority.DEFAULT,
+    };
+  },
 });
 
 export type DeviationAlertText = {
@@ -115,7 +124,7 @@ export function startDeviationAlert(text: { title: string; body: string }): Prom
   posting = posting
     .then(() =>
       Notifications.scheduleNotificationAsync({
-        identifier: NOTIFICATION_ID,
+        identifier: DEVIATION_NOTIFICATION_ID,
         content: {
           title: text.title,
           body: text.body,
@@ -133,6 +142,6 @@ export function startDeviationAlert(text: { title: string; body: string }): Prom
 export function clearDeviationAlert(): Promise<unknown> {
   Vibration.cancel();
   player?.pause();
-  posting = posting.then(() => Notifications.dismissNotificationAsync(NOTIFICATION_ID)).catch(() => undefined);
+  posting = posting.then(() => Notifications.dismissNotificationAsync(DEVIATION_NOTIFICATION_ID)).catch(() => undefined);
   return posting;
 }
