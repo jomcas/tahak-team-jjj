@@ -1254,7 +1254,7 @@ function DestinationMap({
       {simulate ? (
         // Simulation mode frames the whole map, so it can't be taken for a real Hike.
         <View pointerEvents="none" style={[styles.simFrame, { borderColor: colors.gps }]}>
-          {/* During a simulated walk the merged Simulation · N× chip sits in this top-left spot. */}
+          {/* During a simulated walk the merged Simulation · N× chip sits under the progress banner. */}
           {hike?.simulation ? null : (
             <View style={[styles.simTag, { top: insets.top + 18, backgroundColor: colors.gps }]}>
               <Text style={[textStyles.labelStrong, { color: colors.onPrimary }]}>{ss.simulationTag}</Text>

@@ -136,6 +136,7 @@ const styles = StyleSheet.create({
     gap: 8,
     elevation: 3,
   },
+  mainRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   row: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -145,6 +146,7 @@ const styles = StyleSheet.create({
   grow: {
     flex: 1,
   },
+  toggle: { minWidth: 40, minHeight: 40, alignItems: "center", justifyContent: "center" },
   numbers: {
     fontVariant: ['tabular-nums'],
   },
@@ -153,7 +155,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     minHeight: 40,
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
     borderRadius: 10,
   },
 });
