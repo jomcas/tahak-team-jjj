@@ -1,24 +1,37 @@
 import { buildBenchTimeline } from './simulate/benchSample';
+import type { SimulatedWalk } from './simulate/player';
 import { useIsFocused } from '@react-navigation/native';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Alert, Platform, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  BackHandler,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '../../shell/EmptyState';
 import shellStrings from '../../i18n/shell.strings';
 import { usePreferences, useStrings, useTheme } from '../../settings/preferences';
 import { FLOATING_HEADER_HEIGHT } from '../../shell/headerMetrics';
+import { minimizeHike, restoreHike, setHikeRunning } from '../../shell/hikeFrame';
+import { useHikeTools } from '../../shell/HikeToolsContext';
+import { focusTab } from '../../shell/navigation';
 import { textStyles } from '../../theme/typography';
 import {
   addSimulatedMember,
   GroupAlertBanners,
-  GroupHikeCard,
   groupHikeAvailable,
   groupSession,
   JoinScanner,
   requestNearbyPermissions,
   useGroupPositionSharing,
+  useGroupSession,
   useMemberName,
   initials,
   memberDot,
@@ -31,20 +44,40 @@ import {
   type AlertPosition,
 } from '../alerts';
 import alertStrings from '../alerts/strings';
-import type { DestinationPack, Trail } from '../destination-pack';
+import type { DestinationPack, Trail, Waypoint } from '../destination-pack';
+import { openGuide, setGuideOpenHandler } from '../guides';
 import {
   isDeviation,
 } from './deviation/detector';
 import { useDeviationAlerts } from './deviation/useDeviationAlerts';
 import { processDeviationSample, startDeviationProcessing, type DeviationProcessing } from './deviation/processing';
-import { clearPendingSimulation, endHike, hikeStore, startHike, type RunningHike } from './hikeStore';
+import { chooseDescent, clearPendingSimulation, endHike, hikeStore, startHike, type RunningHike } from './hikeStore';
 import { backgroundSnapshot, backgroundState, hikeLocationLifecycle } from './location/backgroundTask';
 import { useHikerPosition, type HikerPosition } from './location/useHikerPosition';
 import { HikeMap, type HikeMapHandle } from './map/HikeMap';
+import { peekPendingReplay, requestReplay, saveHike, updateSavedMemory } from './memories/history';
+import {
+  addLiveMemory,
+  getLiveMemories,
+  takeLiveMemories,
+  updateLiveMemory,
+  useLiveMemories,
+} from './memories/liveMemories';
+import { deleteMemoryMedia, storeMemoryMedia } from './memories/mediaStore';
+import {
+  hikeKey,
+  memoryId,
+  nearestPlaceName,
+  patchMemory,
+  type Memory,
+  type MemoryPatch,
+  type SavedHike,
+} from './memories/memory';
 import { MapControls } from './map/MapControls';
 import type { MapMember } from './map/MemberMarkers';
 import { fill } from './format';
 import strings from './strings';
+import { activeTrailId, descentChoices, startDescentTracker } from './trail/descent';
 import { prepareTrail, type PreparedTrail, type TrailLocation } from './trail/geometry';
 import {
   dismissEndSuggestion,
@@ -55,16 +88,52 @@ import {
   type HikeView,
   type PlacedWaypoint,
 } from './trail/progress';
+import { findSummitWaypoint, hasReachedSummit } from './trail/milestones';
+import {
+  formatClock,
+  getMovingSeconds,
+  pauseRecording,
+  recordPosition,
+  resumeRecording,
+  startRecording,
+  type HikeRecording,
+  type TrackPoint,
+} from './trail/recording';
+import * as Notifications from 'expo-notifications';
+import { dismissProgressNotifications, postProgress } from './progress/progressAlerts';
+import { actionOf, createProgressLedger, jumpOffNotice, summitNotice } from './progress/progressNotices';
+import { DescentChoice } from './ui/DescentChoice';
 import { DeviationBanner } from './ui/DeviationBanner';
-import { HikePanel } from './ui/HikePanel';
+import { GlanceOverlay } from './ui/GlanceOverlay';
+import { GroupHikeSheet } from './ui/GroupHikeSheet';
+import { HikeDock, type DockToolItem } from './ui/HikeDock';
+import { HikeMapRail } from './ui/HikeMapRail';
+import { HikeSummarySheet } from './ui/HikeSummarySheet';
+import { LiveStatsOverlay } from './ui/LiveStatsOverlay';
+import { MemoryCamera, type CapturedMedia } from './ui/MemoryCamera';
+import { MemoryCard } from './ui/MemoryCard';
+import type { CaptureContext } from './ui/MemoryReview';
+import { MilestoneEffects, type MilestonePayload } from './ui/MilestoneEffects';
+import { MoreSheet } from './ui/MoreSheet';
 import { NextWaypointBanner } from './ui/NextWaypointBanner';
+import { PastHikesSheet } from './ui/PastHikesSheet';
 import { SimulationBar } from './ui/SimulationBar';
+import { ToolSheet } from './ui/ToolSheet';
 import { publishLiveHike } from './tools/liveHike';
 import { TrailPickerCard, type HikeMode } from './ui/TrailPickerCard';
+import { WaypointsSheet } from './ui/WaypointsSheet';
+import type { IconName } from './ui/parts';
 import type { DestinationChoice } from './latestPack';
 import { useLatestPack } from './useLatestPack';
 
 const NOTICE_MS = 5000;
+/** Which Hike progress notifications each Hike has had (once per Hike each). */
+const progressLedger = createProgressLedger();
+/** The shell header's top padding: SOS sits this far below the status bar. */
+const HEADER_ROW_TOP = 8;
+/** Room kept free at the right of the header row for the SOS control (its pill and margin). */
+const SOS_SLOT = 104;
+const NO_MEMORIES: Memory[] = [];
 
 /** A Trail with its line prepared for lookups and its Waypoints placed along it. */
 type TrailEntry = { trail: Trail; line: PreparedTrail; placed: PlacedWaypoint[] };
@@ -95,48 +164,129 @@ type DeviationView = {
 };
 
 /**
- * The running Hike's progress and Deviation: one tracker and one Deviation detector per Hike,
- * fed every new position.
+ * The running Hike's progress, Deviation, and Strava-style activity recording (steps,
+ * elevation gain/max, moving time, splits, and breadcrumb track): one set per Hike.
  */
-function useHikeTracking(hikeId: number | null, entry: TrailEntry | null, position: HikerPosition | null, taskProcessing: DeviationProcessing | null, taskOwned: boolean) {
+function useHikeTracking(
+  hikeId: number | null,
+  startedAt: number | null,
+  entry: TrailEntry | null,
+  position: HikerPosition | null,
+  taskProcessing: DeviationProcessing | null,
+  taskOwned: boolean,
+) {
   type Tracked = {
     hikeId: number;
-    position: HikerPosition;
+    position: HikerPosition | null;
     tracker: HikeTracker;
-    view: HikeView;
-    processing: DeviationProcessing;
+    view: HikeView | null;
+    processing: DeviationProcessing | null;
+    recording: HikeRecording;
+    /** The Trail being followed; another one means the hiker switched to their way down. */
+    trailId: string;
   };
   const [state, setState] = useState<Tracked | null>(null);
 
   // Updated while rendering when a new position or Hike arrives (React's pattern for state
   // derived from changing props), so the panel never shows a stale position for a frame.
-  if (
-    hikeId !== null &&
-    entry &&
-    position &&
-    (state === null || state.hikeId !== hikeId || state.position !== position)
-  ) {
+  if (hikeId !== null && startedAt !== null && entry) {
     const same = state !== null && state.hikeId === hikeId;
-    const tracker = same ? state.tracker : startTracker();
-    const result = trackPosition(tracker, entry.line, entry.placed, position);
-    // The Deviation is measured to the nearest point of the whole Trail. The progress view's
-    // location prefers the leg the hiker was on, which near a switchback can be further away.
-    const processing = taskOwned ? taskProcessing : processDeviationSample(
-      same ? state.processing : startDeviationProcessing(), entry.line, position,
-    ).state;
-    if (result && processing?.toTrail) {
-      setState({ hikeId, position, ...result, processing });
+    if (!same) {
+      const tracker = startTracker();
+      const baseRecording = startRecording(startedAt);
+      if (position) {
+        const result = trackPosition(tracker, entry.line, entry.placed, position);
+        const processing = taskOwned
+          ? taskProcessing
+          : processDeviationSample(startDeviationProcessing(), entry.line, position).state;
+        const recording = recordPosition(baseRecording, position, {
+          placed: entry.placed,
+          alongM: result?.view.location.distanceAlongM ?? null,
+        });
+        setState({
+          hikeId,
+          position,
+          tracker: result?.tracker ?? tracker,
+          view: result?.view ?? null,
+          processing,
+          recording,
+          trailId: entry.trail.id,
+        });
+      } else {
+        setState({
+          hikeId,
+          position: null,
+          tracker,
+          view: null,
+          processing: null,
+          recording: baseRecording,
+          trailId: entry.trail.id,
+        });
+      }
+    } else if (state.trailId !== entry.trail.id) {
+      // The way down is another Trail: follow it from its top, keeping the recording.
+      const tracker = startDescentTracker(entry.line);
+      const result = position ? trackPosition(tracker, entry.line, entry.placed, position) : null;
+      const processing =
+        taskOwned || !position
+          ? taskProcessing
+          : processDeviationSample(startDeviationProcessing(), entry.line, position).state;
+      setState({
+        ...state,
+        position,
+        tracker: result?.tracker ?? tracker,
+        view: result?.view ?? null,
+        processing,
+        trailId: entry.trail.id,
+      });
+    } else if (position && state.position !== position) {
+      const result = trackPosition(state.tracker, entry.line, entry.placed, position);
+      // The Deviation is measured to the nearest point of the whole Trail. The progress view's
+      // location prefers the leg the hiker was on, which near a switchback can be further away.
+      const processing = taskOwned
+        ? taskProcessing
+        : processDeviationSample(
+            state.processing ?? startDeviationProcessing(),
+            entry.line,
+            position,
+          ).state;
+      const recording = recordPosition(state.recording, position, {
+        placed: entry.placed,
+        alongM: result?.view.location.distanceAlongM ?? null,
+      });
+      setState({
+        hikeId,
+        position,
+        tracker: result?.tracker ?? state.tracker,
+        view: result?.view ?? state.view,
+        processing: processing ?? state.processing,
+        recording,
+        trailId: state.trailId,
+      });
     }
   }
 
   const dismiss = useCallback(() => {
     setState((previous) =>
-      previous && {
-        ...previous,
-        tracker: dismissEndSuggestion(previous.tracker),
-        view: { ...previous.view, suggestEnd: false },
-      },
+      previous && previous.view
+        ? {
+            ...previous,
+            tracker: dismissEndSuggestion(previous.tracker),
+            view: { ...previous.view, suggestEnd: false },
+          }
+        : previous,
     );
+  }, []);
+
+  const togglePause = useCallback((nowMs: number) => {
+    setState((previous) => {
+      if (!previous) return previous;
+      const recording =
+        previous.recording.pausedAtMs !== null
+          ? resumeRecording(previous.recording, nowMs)
+          : pauseRecording(previous.recording, nowMs);
+      return { ...previous, recording };
+    });
   }, []);
 
   const current = state && state.hikeId === hikeId ? state : null;
@@ -144,7 +294,7 @@ function useHikeTracking(hikeId: number | null, entry: TrailEntry | null, positi
   // The Assistant's distance tool reads the same view as the panel (tools/liveHike.ts).
   useEffect(() => {
     publishLiveHike(
-      current && entry
+      current && current.view && entry
         ? { hikeId: current.hikeId, view: current.view, tracker: current.tracker, placed: entry.placed }
         : null,
     );
@@ -158,7 +308,14 @@ function useHikeTracking(hikeId: number | null, entry: TrailEntry | null, positi
       : null;
   // The simulation bar shows the same distance the Deviation is measured on.
   const offTrailM = processing?.toTrail?.offTrailM ?? null;
-  return { view: current?.view ?? null, deviation, offTrailM, dismiss };
+  return {
+    view: current?.view ?? null,
+    recording: current?.recording ?? (startedAt !== null ? startRecording(startedAt) : null),
+    deviation,
+    offTrailM,
+    dismiss,
+    togglePause,
+  };
 }
 
 /** The map of one Destination with the hiker's position, and the Hike on top of it. */
@@ -177,7 +334,18 @@ function DestinationMap({
   const entries = useMemo(() => trailEntries(pack), [pack]);
   const hike: RunningHike | null =
     anyHike && anyHike.destinationId === pack.destination.id && entries.has(anyHike.trailId) ? anyHike : null;
-  const entry = hike ? (entries.get(hike.trailId) ?? null) : null;
+  // The Trail climbed, and the one being followed now: the chosen way down once at the top.
+  const climbedEntry = hike ? (entries.get(hike.trailId) ?? null) : null;
+  const [toppedHikeId, setToppedHikeId] = useState<number | null>(null);
+  const reachedTop = hike !== null && toppedHikeId === hike.id;
+  const routeTrailId = hike ? activeTrailId(hike.trailId, hike.descentTrailId, reachedTop) : null;
+  const entry = routeTrailId ? (entries.get(routeTrailId) ?? climbedEntry) : null;
+  // Other Trails that share the climbed Trail's top: the ways down to choose from.
+  const descentOptions = useMemo(() => {
+    if (!hike) return [];
+    const all = [...entries.values()].map((item) => ({ id: item.trail.id, line: item.line, name: item.trail.name }));
+    return descentChoices(all, hike.trailId).map((item) => ({ id: item.id, name: item.name, lengthM: item.line.lengthM }));
+  }, [entries, hike]);
 
   const [serviceHikeId, setServiceHikeId] = useState<number | null>(null);
   const taskOwned = hike !== null && serviceHikeId === hike.id;
@@ -188,8 +356,27 @@ function DestinationMap({
   const taskState = useSyncExternalStore(backgroundSnapshot.subscribe, backgroundSnapshot.getSnapshot);
   const matchingTask = taskOwned && taskState?.hikeId === String(hike.startedAt) ? taskState : null;
   const taskPosition = matchingTask?.latestPosition;
-  const position = useMemo(() => taskOwned ? (taskPosition ? { ...taskPosition, accuracyM: taskPosition.accuracyM ?? null } : null) : foregroundPosition, [taskOwned, taskPosition, foregroundPosition]);
-  const { view, deviation, offTrailM, dismiss } = useHikeTracking(hike?.id ?? null, entry, position, matchingTask?.deviation ?? null, taskOwned);
+  const position = useMemo(
+    () =>
+      taskOwned
+        ? taskPosition
+          ? {
+              ...taskPosition,
+              accuracyM: taskPosition.accuracyM ?? null,
+              altitudeM: taskPosition.altitudeM ?? null,
+            }
+          : null
+        : foregroundPosition,
+    [taskOwned, taskPosition, foregroundPosition],
+  );
+  const { view, recording, deviation, offTrailM, dismiss, togglePause } = useHikeTracking(
+    hike?.id ?? null,
+    hike?.startedAt ?? null,
+    entry,
+    position,
+    matchingTask?.deviation ?? null,
+    taskOwned,
+  );
   useDeviationAlerts(hike?.id ?? null, deviation, taskOwned);
   // Group Hike Alerts (#24): this phone's own Alerts out, other members' Alerts in.
   useSelfAlerts(hike?.id ?? null, deviation, position, taskOwned);
@@ -228,19 +415,221 @@ function DestinationMap({
   const [notice, setNotice] = useState<string | null>(null);
   const [pickedTrailId, setSelectedTrailId] = useState<string | null>(null);
   // Simulation mode (Settings) is the only place simulated walks and their controls appear.
-  const { simulationMode: simulate, setSimulationMode } = usePreferences();
+  const { simulationMode: simulate, setSimulationMode, language } = usePreferences();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const ss = useStrings(shellStrings);
+  const moduleTools = useHikeTools();
+  const groupSessionView = useGroupSession();
   const [mode, setMode] = useState<HikeMode>('solo');
   const [memberName, setMemberName] = useMemberName();
   const [scanning, setScanning] = useState(false);
+  // Full-screen Hike mode UI state, scoped to the active Hike so it resets cleanly between Hikes.
+  const [hikeUi, setHikeUi] = useState<{
+    hikeId: number | null;
+    openTool: string | null;
+    expanded: boolean;
+    glance: boolean;
+    statsOpen: boolean;
+    timelapsePreview: boolean;
+  }>({ hikeId: null, openTool: null, expanded: false, glance: false, statsOpen: false, timelapsePreview: false });
+  const activeUi =
+    hikeUi.hikeId === hikeId
+      ? hikeUi
+      : { hikeId, openTool: null, expanded: false, glance: false, statsOpen: false, timelapsePreview: false };
+  const openTool = activeUi.openTool;
+  const sheetExpanded = activeUi.expanded;
+  const glance = activeUi.glance;
+  const statsOpen = activeUi.statsOpen;
+  const timelapsePreview = activeUi.timelapsePreview;
+
+  // Post-Hike summary (with time-lapse replay) kept after Slide to end Hike until dismissed.
+  const [summary, setSummary] = useState<{
+    /** The saved Hike's id (its media folder), for caption edits. */
+    id: string;
+    trailId: string;
+    trailName: string;
+    recording: HikeRecording;
+    endedAtMs: number;
+    memories: Memory[];
+  } | null>(() => {
+    // A Past hike chosen on another Destination opens here once this map is shown.
+    const pending = anyHike ? null : peekPendingReplay(pack.destination.id);
+    return pending
+      ? {
+          id: pending.id,
+          trailId: pending.trailId,
+          trailName: pending.trailName,
+          recording: pending.recording,
+          endedAtMs: pending.endedAtMs,
+          memories: pending.memories,
+        }
+      : null;
+  });
+  useEffect(() => {
+    if (peekPendingReplay(pack.destination.id)) requestReplay(null);
+  }, [pack.destination.id]);
+  // Memories (#memories): the running Hike's photos and videos, the camera, the one opened
+  // from its pin, and the one a replay or the strip is showing (its pin grows).
+  const liveKey = hike ? hikeKey(hike.startedAt) : null;
+  const liveMemories = useLiveMemories(liveKey);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [openedMemory, setOpenedMemory] = useState<Memory | null>(null);
+  const [activeMemoryId, setActiveMemoryId] = useState<string | null>(null);
+  const [droppedMemoryId, setDroppedMemoryId] = useState<string | null>(null);
+  const [memoryNotice, setMemoryNotice] = useState<string | null>(null);
+  const [descentAsk, setDescentAsk] = useState<{ hikeId: number | null; open: boolean; asked: boolean }>({
+    hikeId: null,
+    open: false,
+    asked: false,
+  });
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [replayFrame, setReplayFrame] = useState<{
+    path: [number, number][];
+    point: TrackPoint;
+  } | null>(null);
+  // Special effects milestones: start (good luck), summit reached, and trail completed.
+  const [milestoneState, setMilestoneState] = useState<{
+    hikeId: number | null;
+    summitShown: boolean;
+    active: MilestonePayload | null;
+  }>({ hikeId: null, summitShown: false, active: null });
+  const activeMilestone = milestoneState.active;
+  const dismissMilestone = useCallback(
+    () => setMilestoneState((prev) => (prev.active ? { ...prev, active: null } : prev)),
+    [],
+  );
+
+  const setOpenTool = useCallback(
+    (next: string | null) =>
+      setHikeUi((prev) => ({
+        hikeId,
+        openTool: next,
+        expanded: prev.hikeId === hikeId && prev.openTool === next ? prev.expanded : false,
+        glance: false,
+        statsOpen: false,
+        timelapsePreview: false,
+      })),
+    [hikeId],
+  );
+  const setSheetExpanded = useCallback(
+    (expanded: boolean) =>
+      setHikeUi((prev) => ({
+        hikeId,
+        openTool: prev.hikeId === hikeId ? prev.openTool : null,
+        expanded,
+        glance: false,
+        statsOpen: false,
+        timelapsePreview: false,
+      })),
+    [hikeId],
+  );
+  const setGlance = useCallback(
+    (next: boolean) =>
+      setHikeUi({
+        hikeId,
+        openTool: null,
+        expanded: false,
+        glance: next,
+        statsOpen: false,
+        timelapsePreview: false,
+      }),
+    [hikeId],
+  );
+  const setStatsOpen = useCallback(
+    (next: boolean) =>
+      setHikeUi({
+        hikeId,
+        openTool: null,
+        expanded: false,
+        glance: false,
+        statsOpen: next,
+        timelapsePreview: false,
+      }),
+    [hikeId],
+  );
+  const setTimelapsePreview = useCallback(
+    (next: boolean) =>
+      setHikeUi({
+        hikeId,
+        openTool: null,
+        expanded: false,
+        glance: false,
+        statsOpen: false,
+        timelapsePreview: next,
+      }),
+    [hikeId],
+  );
   // The Hike whose map the hiker moved by hand; following resumes on re-center. Every Hike
   // starts in follow mode.
   const [unfollowedHikeId, setUnfollowedHikeId] = useState<number | null>(null);
   const [measured, setInset] = useState({ top: 0, bottom: 0 });
   // How far the hiker has turned the map from north-up, for the back-to-trail arrow.
   const [mapBearingDeg, setMapBearingDeg] = useState(0);
+
+  // Sync the shell's full-screen Hike frame with the running Hike.
+  const trailTitle = entry?.trail.name ?? '';
+  useEffect(() => {
+    setHikeRunning(hike !== null, trailTitle);
+  }, [hike, trailTitle]);
+  useEffect(() => () => setHikeRunning(false), []);
+
+  // While Hike mode is on screen, openGuide() opens the Guides sheet in place (ADR 0003).
+  useEffect(() => {
+    if (!hike || !focused) {
+      setGuideOpenHandler(null);
+      return;
+    }
+    setGuideOpenHandler(() => {
+      setHikeUi({
+        hikeId: hike.id,
+        openTool: 'guides',
+        expanded: false,
+        glance: false,
+        statsOpen: false,
+        timelapsePreview: false,
+      });
+    });
+    return () => setGuideOpenHandler(null);
+  }, [hike, focused]);
+
+  // Hardware Back closes an open overlay or sheet first, then stays inside Hike mode.
+  useEffect(() => {
+    if (!hike || !focused) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (activeMilestone) {
+        dismissMilestone();
+        return true;
+      }
+      if (glance) return true;
+      if (timelapsePreview) {
+        setTimelapsePreview(false);
+        return true;
+      }
+      if (statsOpen) {
+        setStatsOpen(false);
+        return true;
+      }
+      if (openTool !== null) {
+        setOpenTool(null);
+        return true;
+      }
+      return true;
+    });
+    return () => subscription.remove();
+  }, [
+    hike,
+    focused,
+    activeMilestone,
+    dismissMilestone,
+    glance,
+    statsOpen,
+    timelapsePreview,
+    openTool,
+    setOpenTool,
+    setStatsOpen,
+    setTimelapsePreview,
+  ]);
 
   // The default pick is the first Trail, in the order the pack lists them; a picked Trail that
   // disappeared in a pack update falls back to it too.
@@ -250,10 +639,199 @@ function DestinationMap({
     : (pickable[0]?.id ?? null);
   const follow = hike !== null && unfollowedHikeId !== hike.id;
   const membersAlerting = Object.values(memberRecords).some((member) => memberStatus(member) !== 'ok');
+
+  // A Deviation closes the camera (a full-screen Modal), so the warning is never hidden.
+  if (cameraOpen && deviation !== null) setCameraOpen(false);
+  // Any Deviation or Group Alert immediately wakes Glance and clears celebratory overlays.
+  if (glance && (deviation !== null || membersAlerting)) {
+    setHikeUi({ hikeId, openTool: null, expanded: false, glance: false, statsOpen: false, timelapsePreview: false });
+  }
+  if (hike && activeMilestone && (deviation !== null || membersAlerting)) {
+    setMilestoneState((prev) => ({ ...prev, active: null }));
+  }
+
+  // Trigger "Good luck" when a new Hike starts, and "Summit reached" once the hiker tops out.
+  if (hike && entry) {
+    if (milestoneState.hikeId !== hike.id) {
+      setMilestoneState({
+        hikeId: hike.id,
+        summitShown: false,
+        active: { kind: 'start', trailName: entry.trail.name },
+      });
+    } else if (
+      !milestoneState.summitShown &&
+      deviation === null &&
+      !membersAlerting &&
+      hasReachedSummit({ placed: entry.placed, trailLengthM: entry.line.lengthM, view, position })
+    ) {
+      const summit = findSummitWaypoint(entry.placed);
+      setMilestoneState({
+        hikeId: hike.id,
+        summitShown: true,
+        active: {
+          kind: 'summit',
+          trailName: entry.trail.name,
+          summitName: summit?.waypoint.name ?? null,
+          elevationM: summit?.waypoint.elevationM ?? recording?.currentElevationM ?? recording?.maxElevationM ?? null,
+          elevationGainM: recording?.elevationGainM,
+          steps: recording?.steps,
+        },
+      });
+    }
+  }
+
+  // The top of the climbed Trail: from here the chosen way down takes over.
+  if (
+    hike &&
+    climbedEntry &&
+    !reachedTop &&
+    (view?.leg === 'down' ||
+      hasReachedSummit({ placed: climbedEntry.placed, trailLengthM: climbedEntry.line.lengthM, view, position }))
+  ) {
+    setToppedHikeId(hike.id);
+  }
+
+  // "How are you heading down?" is asked on the summit card itself, while the hiker is at the
+  // top. More's "Way down" row asks it again in the dock at any time.
+  // Not while the summit card is up: it asks the same question.
+  const descentOpen =
+    hike !== null &&
+    descentAsk.hikeId === hike.id &&
+    descentAsk.open &&
+    deviation === null &&
+    activeMilestone?.kind !== 'summit';
+  const descentTrail = hike?.descentTrailId ? (entries.get(hike.descentTrailId) ?? null) : null;
+
+  const answerDescent = useCallback(
+    (trailId: string | null) => {
+      chooseDescent(trailId);
+      setDescentAsk((prev) => ({ ...prev, open: false }));
+      const chosen = trailId ? entries.get(trailId) : null;
+      setMemoryNotice(chosen ? fill(s.descentChosen, { trail: chosen.trail.name }) : s.descentChosenSame);
+    },
+    [entries, s.descentChosen, s.descentChosenSame],
+  );
+  const openDescent = useCallback(() => {
+    setOpenTool(null);
+    if (hike) setDescentAsk({ hikeId: hike.id, open: true, asked: true });
+  }, [hike, setOpenTool]);
+
+  const summitCardShowing = activeMilestone?.kind === 'summit';
+  // Tapping a Hike progress notification: back to the Hike, at the way-down question or at
+  // More (where Slide to end Hike is).
+  useEffect(() => {
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      const action = actionOf(response.notification.request.content.data);
+      if (!action || !hikeStore.getSnapshot().hike) return;
+      restoreHike();
+      focusTab('hike');
+      // The summit card asks for the way down itself; the dock asks only once it is closed.
+      if (action === 'way-down' && !summitCardShowing) openDescent();
+      else if (action === 'end-hike') setOpenTool('more');
+    });
+    return () => subscription.remove();
+  }, [openDescent, setOpenTool, summitCardShowing]);
+
+  // The simulated walk goes down the chosen Trail too.
+  const simulation = hike?.simulation ?? null;
+  const simDescentId = hike?.descentTrailId ?? null;
+  const appliedSimDescent = useRef<{ walk: SimulatedWalk | null; trailId: string | null }>({ walk: null, trailId: null });
+  useEffect(() => {
+    if (!simulation || !hike) return;
+    const applied = appliedSimDescent.current;
+    if (applied.walk === simulation && applied.trailId === simDescentId) return;
+    const first = applied.walk !== simulation;
+    appliedSimDescent.current = { walk: simulation, trailId: simDescentId };
+    if (first && simDescentId === null) return;
+    const target = entries.get(simDescentId ?? hike.trailId);
+    if (target) simulation.setDescent(target.line, target.trail.id);
+  }, [simulation, simDescentId, entries, hike]);
+
+  // Background tracking (Android) checks for a Deviation against the Trail being followed.
+  const hikeStartedAt = hike?.startedAt ?? null;
+  const routeLine = entry?.line ?? null;
+  useEffect(() => {
+    if (Platform.OS !== 'android' || hikeStartedAt === null || !routeLine || !reachedTop) return;
+    void backgroundState.retarget(String(hikeStartedAt), routeLine.coordinates).catch(() => undefined);
+  }, [hikeStartedAt, routeLine, reachedTop]);
+
+  // Hike progress notifications (progress/): at the summit, with the way-down question when
+  // another Trail shares the top, and back near the jump-off. Shown only while Tahak is in the
+  // background; the cards say it on screen.
+  const progressChannel = useMemo(
+    () => ({ name: s.progressChannelName, description: s.progressChannelDescription }),
+    [s.progressChannelName, s.progressChannelDescription],
+  );
+  const summitHikeId = hike && reachedTop ? hike.id : null;
+  // Read when the top is reached; later changes don't matter (the ledger allows one post).
+  const summitFacts =
+    summitHikeId !== null && climbedEntry && recording
+      ? {
+          name: findSummitWaypoint(climbedEntry.placed)?.waypoint.name ?? climbedEntry.trail.name,
+          elevationM:
+            findSummitWaypoint(climbedEntry.placed)?.waypoint.elevationM ?? recording.maxElevationM ?? null,
+          movingTime: formatClock(getMovingSeconds(recording, recording.lastSampleMs)),
+          wayDown: descentOptions.length > 0,
+        }
+      : null;
+  useEffect(() => {
+    const facts = summitFacts;
+    if (summitHikeId === null || !facts || !progressLedger.claim(summitHikeId, 'summit')) return;
+    void postProgress(
+      summitNotice(s, {
+        summitName: facts.name,
+        elevationM: facts.elevationM,
+        movingTime: facts.movingTime,
+        hasWayDownChoice: facts.wayDown,
+      }),
+      progressChannel,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- posted once, at the top
+  }, [summitHikeId, s, progressChannel]);
+
+  const nearJumpOffHikeId = hike && view?.suggestEnd ? hike.id : null;
+  const jumpOffName =
+    entry?.placed.find((placed) => placed.waypoint.type === 'jump_off')?.waypoint.name ?? entry?.trail.name ?? '';
+  useEffect(() => {
+    if (nearJumpOffHikeId === null || !progressLedger.claim(nearJumpOffHikeId, 'jump-off')) return;
+    void postProgress(jumpOffNotice(s, { jumpOffName }), progressChannel);
+  }, [nearJumpOffHikeId, jumpOffName, s, progressChannel]);
+
+  const groupActive =
+    hike !== null && (groupSessionView.hikeId === hike.id || members.length > 0 || (simulate && !hike.simulation));
+
+  // The dock keeps three buttons: Ask, the camera, More. Every other tool is a tile at the
+  // top of More (the Hike screen critique: a clean screen, with the camera one tap away).
+  const { dockLeft, dockRight, moreShortcuts } = useMemo(() => {
+    const modules: DockToolItem[] = moduleTools.map((tool) => ({
+      id: tool.id,
+      label: tool.label[language],
+      icon: tool.icon,
+      primary: tool.primary,
+    }));
+    const left = modules.find((tool) => tool.id === 'ask') ?? modules[0] ?? null;
+    const shortcuts: DockToolItem[] = modules.filter((tool) => tool !== left);
+    shortcuts.push({ id: 'waypoints', label: s.toolWaypoints, icon: 'flag-variant-outline' });
+    if (groupActive) {
+      shortcuts.push({ id: 'group', label: s.toolGroup, icon: 'account-group-outline', badge: members.length > 0 });
+    }
+    const right: DockToolItem = {
+      id: 'more',
+      label: s.toolMore,
+      icon: 'dots-horizontal',
+      badge: groupActive && members.length > 0,
+    };
+    return { dockLeft: left, dockRight: right, moreShortcuts: shortcuts };
+  }, [moduleTools, language, s.toolWaypoints, s.toolGroup, s.toolMore, groupActive, members.length]);
   // The map runs under the floating header; overlays start below it.
+  // During time-lapse preview, hide the non-alert top chrome so the map and MemoryCard have room,
+  // while keeping Deviation and Group Alerts always visible (ADR 0004).
   const headerBottom = insets.top + FLOATING_HEADER_HEIGHT;
-  const showTop = hike !== null || membersAlerting;
-  const topInset = headerBottom + (showTop ? measured.top : 0);
+  const showTop = (hike !== null && !timelapsePreview) || deviation !== null || membersAlerting;
+  // During a Hike the top banner shares the header row with SOS (stopping short of it),
+  // and the Simulation chip sits directly below the banner.
+  const topStart = hike && !timelapsePreview ? insets.top + HEADER_ROW_TOP : headerBottom;
+  const topInset = topStart + (showTop ? measured.top : 0);
   const inset = useMemo(() => ({ top: topInset, bottom: measured.bottom }), [topInset, measured.bottom]);
 
   useEffect(() => {
@@ -261,6 +839,16 @@ function DestinationMap({
     const timer = setTimeout(() => setNotice(null), NOTICE_MS);
     return () => clearTimeout(timer);
   }, [notice]);
+  useEffect(() => {
+    if (!memoryNotice) return;
+    const timer = setTimeout(() => setMemoryNotice(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [memoryNotice]);
+  useEffect(() => {
+    if (!droppedMemoryId) return;
+    const timer = setTimeout(() => setDroppedMemoryId(null), 1200);
+    return () => clearTimeout(timer);
+  }, [droppedMemoryId]);
 
   const start = useCallback(
     // Resolves once the background-location explanation (#62) is answered, or at once when
@@ -286,7 +874,23 @@ function DestinationMap({
             if (hikeStore.getSnapshot().hike?.id !== id) return;
             const active = hikeStore.getSnapshot().hike;
             if (!active || active.id !== id) return;
-            void backgroundState.open(String(active.startedAt), active.startedAt, chosen.line.coordinates, { title: s.deviationNotificationTitle, body: s.deviationNotificationBody }, options.backgroundDelay !== undefined ? buildBenchTimeline(chosen.line, active.startedAt, options.backgroundDelay) : undefined)
+            // The Hike progress notifications the background task may post (screen off).
+            const summit = findSummitWaypoint(chosen.placed);
+            const hasWayDown =
+              descentChoices([...entries.values()].map((item) => ({ id: item.trail.id, line: item.line })), chosen.trail.id).length > 0;
+            const progressText = {
+              channel: { name: s.progressChannelName, description: s.progressChannelDescription },
+              summit: summitNotice(s, {
+                summitName: summit?.waypoint.name ?? chosen.trail.name,
+                elevationM: summit?.waypoint.elevationM ?? null,
+                movingTime: '{time}',
+                hasWayDownChoice: hasWayDown,
+              }),
+              jumpOff: jumpOffNotice(s, {
+                jumpOffName: chosen.placed.find((placed) => placed.waypoint.type === 'jump_off')?.waypoint.name ?? chosen.trail.name,
+              }),
+            };
+            void backgroundState.open(String(active.startedAt), active.startedAt, chosen.line.coordinates, { title: s.deviationNotificationTitle, body: s.deviationNotificationBody }, options.backgroundDelay !== undefined ? buildBenchTimeline(chosen.line, active.startedAt, options.backgroundDelay) : undefined, progressText)
               .then(() => hikeStore.getSnapshot().hike?.id === id
                 ? hikeLocationLifecycle.start({ title: s.backgroundNotificationTitle, body: s.backgroundNotificationBody })
                 : 'permission-denied' as const)
@@ -371,11 +975,207 @@ function DestinationMap({
 
   const showMember = useCallback(
     (at: AlertPosition) => {
+      setOpenTool(null);
       setUnfollowedHikeId(hike?.id ?? null);
       map.current?.centerOn(at);
     },
-    [hike?.id],
+    [hike?.id, setOpenTool],
   );
+
+  const showWaypoint = useCallback(
+    (waypoint: Waypoint) => {
+      setOpenTool(null);
+      setUnfollowedHikeId(hike?.id ?? null);
+      map.current?.centerOn({ latitude: waypoint.latitude, longitude: waypoint.longitude });
+    },
+    [hike?.id, setOpenTool],
+  );
+
+  const resetNorth = useCallback(() => {
+    map.current?.resetNorth();
+  }, []);
+
+  const selectTool = useCallback((id: string) => setOpenTool(id), [setOpenTool]);
+  const closeTool = useCallback(() => setOpenTool(null), [setOpenTool]);
+  const openGlance = useCallback(() => setGlance(true), [setGlance]);
+
+  const minimizeToApp = useCallback(() => {
+    setOpenTool(null);
+    minimizeHike();
+    focusTab('explore');
+  }, [setOpenTool]);
+
+  const openLostGuide = useCallback(() => {
+    openGuide('lost-on-the-trail');
+  }, []);
+
+  const handleTogglePause = useCallback(() => {
+    const nowMs = Date.now();
+    const currentlyPaused = recording?.pausedAtMs !== null;
+    togglePause(nowMs);
+    if (hike?.simulation) {
+      if (currentlyPaused) hike.simulation.resume();
+      else hike.simulation.pause();
+    }
+  }, [hike, recording?.pausedAtMs, togglePause]);
+
+  const finishHike = useCallback(() => {
+    if (hike && entry && recording) {
+      const endedAtMs = Date.now();
+      // A traverse is named by both Trails: "New Trail → Old Trail".
+      const routeName =
+        climbedEntry && climbedEntry.trail.id !== entry.trail.id
+          ? fill(s.routeUpDown, { up: climbedEntry.trail.name, down: entry.trail.name })
+          : entry.trail.name;
+      const key = hikeKey(hike.startedAt);
+      const memories = takeLiveMemories(key);
+      setSummary({ id: key, trailId: hike.trailId, trailName: routeName, recording, endedAtMs, memories });
+      // Kept in Past hikes when there is something to look back on.
+      if (recording.track.length >= 2 || memories.length > 0) {
+        const saved: SavedHike = {
+          id: key,
+          destinationId: pack.destination.id,
+          destinationName: pack.destination.name,
+          trailId: hike.trailId,
+          trailName: routeName,
+          endedAtMs,
+          recording,
+          memories,
+        };
+        void saveHike(saved);
+      }
+      setMilestoneState({
+        hikeId: null,
+        summitShown: false,
+        active: {
+          kind: 'complete',
+          trailName: routeName,
+          distanceM: recording.distanceM,
+          steps: recording.steps,
+          elevationGainM: recording.elevationGainM,
+          movingS: getMovingSeconds(recording, endedAtMs),
+        },
+      });
+    }
+    setCameraOpen(false);
+    setOpenedMemory(null);
+    void dismissProgressNotifications();
+    endHike();
+  }, [hike, entry, climbedEntry, recording, pack.destination.id, pack.destination.name, s.routeUpDown]);
+
+  // Where the hiker is now, for the camera's stamp and caption ideas (read at the shutter).
+  const captureContext = useMemo<CaptureContext | null>(() => {
+    if (!entry || !recording) return null;
+    const last = recording.track[recording.track.length - 1];
+    const spot = position ?? (last ? { latitude: last.latitude, longitude: last.longitude } : null);
+    const places = entry.placed.map((placed) => ({
+      name: placed.waypoint.name,
+      latitude: placed.waypoint.latitude,
+      longitude: placed.waypoint.longitude,
+    }));
+    return {
+      trailName: entry.trail.name,
+      placeName: spot ? nearestPlaceName(places, spot) : undefined,
+      distanceM: recording.distanceM,
+      elevationM: recording.currentElevationM ?? undefined,
+      spot: spot ? { latitude: spot.latitude, longitude: spot.longitude } : null,
+    };
+  }, [entry, recording, position]);
+
+  // A photo or video from the camera becomes a Memory at the spot where the shutter was pressed.
+  const captureMemory = useCallback(
+    async (media: CapturedMedia) => {
+      setCameraOpen(false);
+      const at = media.at ?? captureContext;
+      if (!hike || !at) {
+        deleteMemoryMedia([media.uri]);
+        return;
+      }
+      if (!at.spot) {
+        deleteMemoryMedia([media.uri]);
+        setMemoryNotice(s.memoryNoPosition);
+        return;
+      }
+      const key = hikeKey(hike.startedAt);
+      const capturedAtMs = Date.now();
+      const id = memoryId(capturedAtMs, getLiveMemories(key));
+      setMemoryNotice(s.memorySaving);
+      try {
+        const stored = await storeMemoryMedia(key, id, media.kind, media.uri);
+        addLiveMemory(key, {
+          id,
+          kind: media.kind,
+          uri: stored.uri,
+          thumbnailUri: stored.thumbnailUri,
+          latitude: at.spot.latitude,
+          longitude: at.spot.longitude,
+          capturedAtMs,
+          distanceM: at.distanceM,
+          durationS: media.durationS,
+          ...(media.caption
+            ? { caption: media.caption, ...(media.captionAt ? { captionAt: media.captionAt } : {}) }
+            : {}),
+          trailName: at.trailName,
+          ...(at.placeName ? { placeName: at.placeName } : {}),
+          ...(typeof at.elevationM === 'number' ? { elevationM: at.elevationM } : {}),
+        });
+        setMemoryNotice(null);
+        setDroppedMemoryId(id);
+      } catch {
+        deleteMemoryMedia([media.uri]);
+        setMemoryNotice(s.memorySaveFailed);
+      }
+    },
+    [hike, captureContext, s.memoryNoPosition, s.memorySaving, s.memorySaveFailed],
+  );
+
+  const editLiveCaption = useCallback(
+    (id: string, patch: MemoryPatch) => {
+      if (liveKey) updateLiveMemory(liveKey, id, patch);
+    },
+    [liveKey],
+  );
+
+  const editSummaryCaption = useCallback(
+    (id: string, patch: MemoryPatch) => {
+      setSummary((current) =>
+        current ? { ...current, memories: patchMemory(current.memories, id, patch) } : current,
+      );
+      if (summary) void updateSavedMemory(summary.id, id, patch);
+    },
+    [summary],
+  );
+
+  const openSavedHike = useCallback(
+    (saved: SavedHike) =>
+      setSummary({
+        id: saved.id,
+        trailId: saved.trailId,
+        trailName: saved.trailName,
+        recording: saved.recording,
+        endedAtMs: saved.endedAtMs,
+        memories: saved.memories,
+      }),
+    [],
+  );
+
+  // Past hikes: replay here when it was on this Destination, else switch the map to its
+  // Destination first (the replay then opens from pendingReplayId once that map shows).
+  const replaySavedHike = useCallback(
+    (saved: SavedHike) => {
+      setHistoryOpen(false);
+      if (saved.destinationId === pack.destination.id) {
+        openSavedHike(saved);
+      } else if (choices.some((choice) => choice.id === saved.destinationId)) {
+        requestReplay(saved.id);
+        onChooseDestination(saved.destinationId);
+      } else {
+        Alert.alert(s.pastHikes, fill(s.pastHikeNoMap, { destination: saved.destinationName }));
+      }
+    },
+    [pack.destination.id, choices, onChooseDestination, openSavedHike, s.pastHikes, s.pastHikeNoMap],
+  );
+
 
   const addMember = useCallback(() => {
     if (!hike || !entry) return;
@@ -397,47 +1197,89 @@ function DestinationMap({
     setInset((current) => (current.top === top ? current : { ...current, top }));
   }, []);
 
+  const activeModuleTool = openTool ? moduleTools.find((tool) => tool.id === openTool) ?? null : null;
+  const activeSheetMeta: { icon: IconName; title: string; subtitle: string } | null =
+    hike && entry && openTool
+      ? activeModuleTool
+        ? {
+            icon: activeModuleTool.icon,
+            title: activeModuleTool.label[language],
+            subtitle: fill(s.hikeOn, { trail: entry.trail.name }),
+          }
+        : openTool === 'waypoints'
+          ? {
+              icon: 'flag-variant-outline',
+              title: s.toolWaypoints,
+              subtitle: fill(s.waypointsSubtitle, {
+                trail: entry.trail.name,
+                percent: view ? Math.round(view.progress * 100) : 0,
+              }),
+            }
+          : openTool === 'group'
+            ? {
+                icon: 'account-group-outline',
+                title: s.toolGroup,
+                subtitle: s.groupSubtitle,
+              }
+            : {
+                icon: 'dots-horizontal',
+                title: s.toolMore,
+                subtitle: fill(s.hikeOn, { trail: entry.trail.name }),
+              }
+      : null;
+
   return (
     <View style={styles.fill}>
       <HikeMap
         ref={map}
         pack={pack}
         position={position}
-        activeTrailId={hike?.trailId ?? null}
+        activeTrailId={routeTrailId ?? summary?.trailId ?? null}
         nextWaypointId={view?.next?.waypoint.id ?? null}
         // A Deviation dashes the Trail line until the hiker is back (ADR 0004: never red alone).
         trailDashed={deviation !== null}
-        follow={follow}
+        follow={follow && !timelapsePreview}
         members={members}
         onMemberPress={showMember}
         onUserMove={() => setUnfollowedHikeId(hike?.id ?? null)}
         onBearingChange={setMapBearingDeg}
         inset={inset}
+        replay={replayFrame}
+        memories={hike ? liveMemories : (summary?.memories ?? NO_MEMORIES)}
+        activeMemoryId={openedMemory?.id ?? activeMemoryId}
+        droppedMemoryId={droppedMemoryId}
+        onMemoryPress={hike ? setOpenedMemory : undefined}
       />
       {hike ? <KeepScreenOn /> : null}
       {simulate ? (
         // Simulation mode frames the whole map, so it can't be taken for a real Hike.
         <View pointerEvents="none" style={[styles.simFrame, { borderColor: colors.gps }]}>
-          <View style={[styles.simTag, { top: insets.top + 18, backgroundColor: colors.gps }]}>
-            <Text style={[textStyles.labelStrong, { color: colors.onPrimary }]}>{ss.simulationTag}</Text>
-          </View>
+          {/* During a simulated walk the merged Simulation · N× chip sits in this top-left spot. */}
+          {hike?.simulation ? null : (
+            <View style={[styles.simTag, { top: insets.top + 18, backgroundColor: colors.gps }]}>
+              <Text style={[textStyles.labelStrong, { color: colors.onPrimary }]}>{ss.simulationTag}</Text>
+            </View>
+          )}
         </View>
       ) : null}
-      {showTop ? (
-        <View style={[styles.top, { top: headerBottom }]} onLayout={onTopLayout} pointerEvents="box-none">
-          {hike ? (
+      {showTop && !glance && !statsOpen ? (
+        <View style={[styles.top, { top: topStart }]} onLayout={onTopLayout} pointerEvents="box-none">
+          {hike && (deviation || !timelapsePreview) ? (
             // One slot: a Deviation takes the next Waypoint's place, so alerts never stack.
-            deviation ? (
+            // Shares the header row and stops short of SOS, which stays uncovered (ADR 0004).
+            <View style={timelapsePreview ? undefined : styles.besideSos}>
+            {deviation ? (
               <DeviationBanner
                 offTrailM={deviation.toTrail.offTrailM}
                 bearingDeg={deviation.toTrail.bearingToNearestDeg}
                 mapBearingDeg={mapBearingDeg}
               />
             ) : (
-              <NextWaypointBanner view={view} />
-            )
+              <NextWaypointBanner view={view} onPress={() => setOpenTool('waypoints')} />
+            )}
+            </View>
           ) : null}
-          {hike?.simulation ? (
+          {hike?.simulation && !timelapsePreview ? (
             <SimulationBar walk={hike.simulation} offTrailM={offTrailM}>
               <SimulatedMemberControls onAdd={addMember} />
             </SimulationBar>
@@ -445,31 +1287,156 @@ function DestinationMap({
           <GroupAlertBanners onShowOnMap={showMember} />
         </View>
       ) : null}
-      <MapControls
-        // A simulated walk needs no location permission.
-        permission={source === 'simulated' ? 'granted' : permission}
-        onAllowLocation={requestPermission}
-        onRecenter={recenter}
-        // The note goes away as soon as a position arrives.
-        notice={position ? null : notice}
-        onLayout={onBottomLayout}
-      >
-        {hike && entry ? (
-          <HikePanel
-            destinationId={pack.destination.id}
+
+      {hike && entry && recording ? (
+        glance ? (
+          <GlanceOverlay startedAt={hike.startedAt} view={view} onUnlock={() => setGlance(false)} />
+        ) : statsOpen ? (
+          <LiveStatsOverlay
             trailName={entry.trail.name}
-            view={view}
-            // The slide is the confirmation; there is no dialog after it.
-            onEnd={endHike}
-            onDismissEnd={dismiss}
-            extra={
-              <>
-                <GroupHikeCard hikeId={hike.id} />
-                {simulate && !hike.simulation ? <SimulatedMemberControls card onAdd={addMember} /> : null}
-              </>
-            }
+            recording={recording}
+            topClearance={headerBottom}
+            onTogglePause={handleTogglePause}
+            onOpenTimelapse={() => setTimelapsePreview(true)}
+            onCollapse={() => setStatsOpen(false)}
           />
+        ) : timelapsePreview ? (
+          <HikeSummarySheet
+            trailName={entry.trail.name}
+            recording={recording}
+            endedAtMs={recording.lastSampleMs}
+            preview
+            memories={liveMemories}
+            topClearance={topInset}
+            onEditCaption={editLiveCaption}
+            onActiveMemory={setActiveMemoryId}
+            onFrame={setReplayFrame}
+            onClose={() => setTimelapsePreview(false)}
+            onLayout={onBottomLayout}
+          />
+        ) : activeSheetMeta ? (
+          <ToolSheet
+            icon={activeSheetMeta.icon}
+            title={activeSheetMeta.title}
+            subtitle={activeSheetMeta.subtitle}
+            expanded={sheetExpanded}
+            topClearance={headerBottom}
+            onExpandedChange={setSheetExpanded}
+            onClose={closeTool}
+            onLayout={onBottomLayout}
+          >
+            {activeModuleTool ? (
+              <activeModuleTool.Sheet
+                destinationId={pack.destination.id}
+                nextWaypointName={view?.next?.waypoint.name ?? null}
+                inDeviation={deviation !== null}
+                onExpand={() => setSheetExpanded(true)}
+                onClose={closeTool}
+              />
+            ) : openTool === 'waypoints' ? (
+              <WaypointsSheet
+                placed={entry.placed}
+                trailLengthM={entry.line.lengthM}
+                view={view}
+                onShowWaypoint={showWaypoint}
+              />
+            ) : openTool === 'group' ? (
+              <GroupHikeSheet
+                hikeId={hike.id}
+                members={members}
+                showSimMemberControls={simulate && !hike.simulation}
+                onAddSimulatedMember={addMember}
+                onShowMember={showMember}
+              />
+            ) : (
+              <MoreSheet
+                destinationId={pack.destination.id}
+                shortcuts={moreShortcuts}
+                onShortcut={selectTool}
+                descent={
+                  descentOptions.length > 0
+                    ? { label: descentTrail ? descentTrail.trail.name : s.descentMoreSame, onPress: openDescent }
+                    : null
+                }
+                onGlance={openGlance}
+                onMinimize={minimizeToApp}
+                onEnd={finishHike}
+              />
+            )}
+          </ToolSheet>
         ) : (
+          <View style={styles.hikeBottom} pointerEvents="box-none" onLayout={onBottomLayout}>
+            {memoryNotice ? (
+              <View
+                accessibilityLiveRegion="polite"
+                style={[styles.toast, { backgroundColor: colors.primary }]}
+              >
+                <Text style={[textStyles.labelStrong, { color: colors.onPrimary }]}>{memoryNotice}</Text>
+              </View>
+            ) : null}
+            <HikeMapRail
+              permission={source === 'simulated' ? 'granted' : permission}
+              notice={position ? null : notice}
+              inDeviation={deviation !== null}
+              onAllowLocation={requestPermission}
+              onResetNorth={resetNorth}
+              onRecenter={recenter}
+              onGlance={openGlance}
+              onOpenLostGuide={openLostGuide}
+            />
+            <HikeDock
+              recording={recording}
+              view={view}
+              deviation={
+                deviation ? { startedMs: deviation.startedMs, offTrailM: deviation.toTrail.offTrailM } : null
+              }
+              left={dockLeft}
+              right={dockRight}
+              prompt={
+                descentOpen && climbedEntry ? (
+                  <DescentChoice
+                    climbed={{ id: climbedEntry.trail.id, name: climbedEntry.trail.name, lengthM: climbedEntry.line.lengthM }}
+                    options={descentOptions}
+                    chosenId={hike?.descentTrailId ?? null}
+                    onChoose={answerDescent}
+                    onLater={() => setDescentAsk((prev) => ({ ...prev, open: false }))}
+                  />
+                ) : null
+              }
+              onCapture={() => setCameraOpen(true)}
+              onExpandStats={() => setStatsOpen(true)}
+              onSelectTool={selectTool}
+              onEnd={finishHike}
+              onDismissEnd={dismiss}
+            />
+          </View>
+        )
+      ) : summary ? (
+        <HikeSummarySheet
+          key={`${summary.trailName}-${summary.endedAtMs}`}
+          trailName={summary.trailName}
+          recording={summary.recording}
+          endedAtMs={summary.endedAtMs}
+          memories={summary.memories}
+          topClearance={topInset}
+          hold={activeMilestone !== null}
+          onEditCaption={editSummaryCaption}
+          onActiveMemory={setActiveMemoryId}
+          onFrame={setReplayFrame}
+          onClose={() => setSummary(null)}
+          onLayout={onBottomLayout}
+        />
+      ) : (
+        <MapControls
+          // A simulated walk needs no location permission.
+          permission={source === 'simulated' ? 'granted' : permission}
+          onAllowLocation={requestPermission}
+          onRecenter={recenter}
+          // The note goes away as soon as a position arrives.
+          notice={position ? null : notice}
+          onLayout={onBottomLayout}
+          onOpenHistory={() => setHistoryOpen(true)}
+        >
           <TrailPickerCard
             destinationId={pack.destination.id}
             destinations={choices}
@@ -481,16 +1448,67 @@ function DestinationMap({
             selectedId={selectedTrailId}
             onSelect={setSelectedTrailId}
             simulation={simulate}
-            onStart={() => start(selectedTrailId, { simulated: simulate })}
+            onStart={() => {
+              setSummary(null);
+              void start(selectedTrailId, { simulated: simulate });
+            }}
             mode={mode}
             onModeChange={setMode}
             memberName={memberName}
             onMemberNameChange={setMemberName}
-            onStartGroup={() => void startGroup()}
-            onJoinGroup={() => setScanning(true)}
+            onStartGroup={() => {
+              setSummary(null);
+              void startGroup();
+            }}
+            onJoinGroup={() => {
+              setSummary(null);
+              setScanning(true);
+            }}
           />
-        )}
-      </MapControls>
+        </MapControls>
+      )}
+      {activeMilestone ? (
+        <MilestoneEffects
+          key={`${activeMilestone.kind}-${activeMilestone.trailName}`}
+          milestone={activeMilestone}
+          topClearance={headerBottom}
+          onDismiss={() => {
+            // The summit card answered the way down (or the hiker kept going): no second ask.
+            if (activeMilestone.kind === 'summit') setDescentAsk((prev) => ({ ...prev, open: false }));
+            dismissMilestone();
+          }}
+          question={
+            activeMilestone.kind === 'summit' && hike && climbedEntry && descentOptions.length > 0 ? (
+              <DescentChoice
+                variant="card"
+                climbed={{ id: climbedEntry.trail.id, name: climbedEntry.trail.name, lengthM: climbedEntry.line.lengthM }}
+                options={descentOptions}
+                chosenId={hike.descentTrailId}
+                onChoose={answerDescent}
+              />
+            ) : undefined
+          }
+        />
+      ) : null}
+      {hike && openedMemory && !glance && !statsOpen && !timelapsePreview ? (
+        <MemoryCard
+          key={openedMemory.id}
+          // The live copy, so an edited caption shows straight away.
+          memory={liveMemories.find((memory) => memory.id === openedMemory.id) ?? openedMemory}
+          topClearance={topInset}
+          onEditCaption={(patch) => editLiveCaption(openedMemory.id, patch)}
+          onClose={() => setOpenedMemory(null)}
+        />
+      ) : null}
+      {cameraOpen && hike ? (
+        <MemoryCamera
+          visible
+          context={captureContext ?? { trailName: '', distanceM: 0, spot: null }}
+          onClose={() => setCameraOpen(false)}
+          onCaptured={(media) => void captureMemory(media)}
+        />
+      ) : null}
+      <PastHikesSheet visible={historyOpen} onClose={() => setHistoryOpen(false)} onReplay={replaySavedHike} />
       <JoinScanner visible={scanning} onClose={() => setScanning(false)} onScanned={(qr) => void joinScanned(qr)} />
     </View>
   );
@@ -537,11 +1555,32 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 12,
   },
+  besideSos: {
+    marginRight: SOS_SLOT - 12,
+  },
   top: {
     position: 'absolute',
     left: 12,
     right: 12,
     gap: 8,
+  },
+  hikeBottom: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    gap: 10,
+  },
+  toast: {
+    alignSelf: 'center',
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    elevation: 4,
+    shadowColor: '#000000',
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
   },
   simFrame: {
     ...StyleSheet.absoluteFill,

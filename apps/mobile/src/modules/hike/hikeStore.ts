@@ -19,6 +19,11 @@ export type RunningHike = {
   simulation: SimulatedWalk | null;
   backgroundBench: boolean;
   startedAt: number;
+  /**
+   * Another Trail sharing the top that the hiker will go down (null: back the way they came).
+   * It takes over from the climbed Trail once the top is reached (trail/descent.ts).
+   */
+  descentTrailId: string | null;
 };
 
 type State = {
@@ -73,9 +78,26 @@ export function startHike({
   const simulation = simulated ? createSimulatedWalk({ trail, trailId, speed, startFraction }) : null;
   simulation?.start();
   setState({
-    hike: { id: nextId++, destinationId, trailId, simulation, backgroundBench: backgroundDelay !== undefined, startedAt: Date.now() },
+    hike: {
+      id: nextId++,
+      destinationId,
+      trailId,
+      simulation,
+      backgroundBench: backgroundDelay !== undefined,
+      startedAt: Date.now(),
+      descentTrailId: null,
+    },
     pendingSimulation: null,
   });
+}
+
+/** Sets the running Hike's way down: another Trail's id, or null for the way it came up. */
+export function chooseDescent(descentTrailId: string | null) {
+  const hike = state.hike;
+  if (!hike) return;
+  const next = descentTrailId === hike.trailId ? null : descentTrailId;
+  if (hike.descentTrailId === next) return;
+  setState({ hike: { ...hike, descentTrailId: next } });
 }
 
 /** Ends the running Hike: stops the simulated walk, if any, and tracking. */

@@ -1,6 +1,8 @@
-import { Directory, DownloadTask, File, Paths } from 'expo-file-system';
+import { fetch } from 'expo/fetch';
+import { Directory, File, FileMode, Paths } from 'expo-file-system';
 
 import diagnostics from '../../../modules/tahak-diagnostics';
+import { createChunkedTransfer } from './chunkedTransfer';
 import type { ModelFs } from './downloader';
 import type { ModelManifest } from './manifest';
 
@@ -16,6 +18,16 @@ function createChild(path: string, kind: 'file' | 'folder') {
   const name = Paths.basename(path);
   if (kind === 'folder') parent.createDirectory(name);
   else parent.createFile(name, null);
+}
+
+/** One HTTP Range request. Hugging Face redirects to its CDN; the Range header follows. */
+async function fetchRange(url: string, start: number, end: number, signal: AbortSignal): Promise<Uint8Array> {
+  const response = await fetch(url, { headers: { Range: `bytes=${start}-${end}` }, signal });
+  if (response.status !== 206) {
+    // 200 means the server ignored the Range and would send the whole file.
+    throw new Error(`range ${start}-${end}: HTTP ${response.status}, expected 206`);
+  }
+  return new Uint8Array(await response.arrayBuffer());
 }
 
 /**
@@ -50,28 +62,22 @@ export function createExpoModelFs(): ModelFs {
       if (file.exists) file.delete();
     },
 
-    download(url, path, fromByte, onProgress) {
+    download(url, path, fromByte, totalBytes, onProgress) {
       const destination = new File(fileUri(path));
       if (!destination.exists) createChild(path, 'file');
-      const options = { onProgress: ({ bytesWritten }: { bytesWritten: number }) => onProgress(bytesWritten) };
-      // On Android the resume data is the byte offset: the native task sends
-      // "Range: bytes=<offset>-" and appends to the file from there.
-      const task =
-        fromByte > 0
-          ? DownloadTask.fromSavable(
-              { url, fileUri: destination.uri, isDirectory: false, resumeData: String(fromByte) },
-              options,
-            )
-          : File.createDownloadTask(url, destination, options);
-      const result = (fromByte > 0 ? task.resumeAsync() : task.downloadAsync()).then((file) =>
-        file ? ('done' as const) : ('paused' as const),
-      );
-      return {
-        result,
-        pause() {
-          if (task.state === 'active') task.pause();
-        },
-      };
+      // Several ranges in flight at once, appended in order (chunkedTransfer.ts): the .part
+      // file stays a complete prefix, so its length is still where to resume.
+      const handle = destination.open(FileMode.ReadWrite);
+      handle.offset = fromByte;
+      return createChunkedTransfer({
+        url,
+        fromByte,
+        totalBytes,
+        fetchRange,
+        append: (bytes) => handle.writeBytes(bytes),
+        close: () => handle.close(),
+        onProgress,
+      });
     },
   };
 }

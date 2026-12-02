@@ -1,6 +1,6 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { useMemo, useState } from 'react';
-import { Animated, PanResponder, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { useRef, useState } from 'react';
+import { Animated, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 
 import { useTheme } from '../../../settings/preferences';
 import { textStyles } from '../../../theme/typography';
@@ -9,6 +9,9 @@ import type { IconName } from './parts';
 const HEIGHT = 56;
 const KNOB = 48;
 const PAD = (HEIGHT - KNOB) / 2;
+/** Rounded rectangles like the large panel buttons; the knob's corners follow the track's. */
+const RADIUS = 14;
+const KNOB_RADIUS = RADIUS - PAD;
 /** How far along the track counts as done. */
 const DONE_AT = 0.85;
 
@@ -33,31 +36,37 @@ export function SlideToConfirm({
   const [x] = useState(() => new Animated.Value(0));
   const [width, setWidth] = useState(0);
   const travel = Math.max(0, width - KNOB - PAD * 2);
+  // Track the drag with native View responder handlers rather than a memoized PanResponder so
+  // 1 Hz Hike timer ticks and GPS updates never detach an in-progress slide.
+  const startX = useRef<number | null>(null);
 
-  const responder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > Math.abs(g.dy),
-        // The sheet around it must not take the drag over.
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderMove: (_, g) => x.setValue(Math.max(0, Math.min(travel, g.dx))),
-        onPanResponderRelease: (_, g) => {
-          if (travel > 0 && g.dx >= travel * DONE_AT) {
-            Animated.timing(x, { toValue: travel, duration: 120, useNativeDriver: false }).start(() => {
-              onConfirm();
-              x.setValue(0);
-            });
-          } else {
-            Animated.spring(x, { toValue: 0, useNativeDriver: false, bounciness: 6 }).start();
-          }
-        },
-        onPanResponderTerminate: () => {
-          Animated.spring(x, { toValue: 0, useNativeDriver: false }).start();
-        },
-      }),
-    [x, travel, onConfirm],
-  );
+  const onResponderGrant = (event: GestureResponderEvent) => {
+    startX.current = event.nativeEvent.pageX;
+  };
+
+  const onResponderMove = (event: GestureResponderEvent) => {
+    if (startX.current === null) return;
+    const dx = event.nativeEvent.pageX - startX.current;
+    x.setValue(Math.max(0, Math.min(travel, dx)));
+  };
+
+  const onResponderRelease = (event: GestureResponderEvent) => {
+    const dx = startX.current === null ? 0 : event.nativeEvent.pageX - startX.current;
+    startX.current = null;
+    if (travel > 0 && dx >= travel * DONE_AT) {
+      Animated.timing(x, { toValue: travel, duration: 120, useNativeDriver: false }).start(() => {
+        onConfirm();
+        x.setValue(0);
+      });
+    } else {
+      Animated.spring(x, { toValue: 0, useNativeDriver: false, bounciness: 6 }).start();
+    }
+  };
+
+  const onResponderTerminate = () => {
+    startX.current = null;
+    Animated.spring(x, { toValue: 0, useNativeDriver: false }).start();
+  };
 
   const fillWidth = x.interpolate({ inputRange: [0, Math.max(1, travel)], outputRange: [KNOB + PAD * 2, Math.max(KNOB + PAD * 2, width)], extrapolate: 'clamp' });
   const textOpacity = x.interpolate({ inputRange: [0, Math.max(1, travel * 0.6)], outputRange: [1, 0], extrapolate: 'clamp' });
@@ -83,7 +92,12 @@ export function SlideToConfirm({
         </Text>
       </Animated.View>
       <Animated.View
-        {...responder.panHandlers}
+        onStartShouldSetResponder={() => true}
+        onResponderTerminationRequest={() => false}
+        onResponderGrant={onResponderGrant}
+        onResponderMove={onResponderMove}
+        onResponderRelease={onResponderRelease}
+        onResponderTerminate={onResponderTerminate}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         style={[styles.knob, { backgroundColor: colors.primary, transform: [{ translateX: x }] }]}
       >
@@ -96,7 +110,7 @@ export function SlideToConfirm({
 const styles = StyleSheet.create({
   track: {
     height: HEIGHT,
-    borderRadius: HEIGHT / 2,
+    borderRadius: RADIUS,
     borderWidth: 1.5,
     justifyContent: 'center',
     overflow: 'hidden',
@@ -106,7 +120,7 @@ const styles = StyleSheet.create({
     left: 0,
     top: 0,
     bottom: 0,
-    borderRadius: HEIGHT / 2,
+    borderRadius: RADIUS,
     opacity: 0.25,
   },
   labelRow: {
@@ -126,7 +140,7 @@ const styles = StyleSheet.create({
     left: PAD - 1.5,
     width: KNOB,
     height: KNOB,
-    borderRadius: KNOB / 2,
+    borderRadius: KNOB_RADIUS,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 2,

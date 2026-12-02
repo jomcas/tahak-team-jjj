@@ -2,10 +2,11 @@
 // Positions carry simulated timestamps, so anything timed from them (the ETA's pace, #8's
 // 30-second Deviation rule) behaves as on a real walk.
 
-import type { PreparedTrail } from '../trail/geometry.ts';
+import { locateOnTrail, type PreparedTrail } from '../trail/geometry.ts';
 import { DEFAULT_SPEED } from './simLink.ts';
 import {
   buildSimulatedWalk,
+  descentSamples,
   insertExcursion,
   sampleAt,
   walkDurationS,
@@ -46,15 +47,23 @@ export type SimulatedWalk = {
   resume(): void;
   /** Sends the walk 60 m off the Trail for 45 s, starting now (#8's on-demand Deviation). */
   goOffTrail(): void;
+  /**
+   * Goes down another Trail that shares the top (trail/descent.ts). Before the walk starts
+   * down, the climb and the rest at the top stay as scripted and the way down is replaced;
+   * once on the way down, it continues from the nearest point of the new Trail.
+   */
+  setDescent(trail: PreparedTrail, trailId: string): void;
 };
 
 const TICK_MS = 250;
+/** Cap per-tick real elapsed time so UI stalls (e.g. camera) never leap across bends (>150 m). */
+const MAX_TICK_ELAPSED_S = 0.5;
 // The simulated GPS reports a typical open-sky accuracy.
 const ACCURACY_M = 5;
 
 export function createSimulatedWalk({
-  trail,
-  trailId,
+  trail: climbedTrail,
+  trailId: climbedTrailId,
   speed = DEFAULT_SPEED,
   startFraction = 0,
   excursions = true,
@@ -68,6 +77,8 @@ export function createSimulatedWalk({
   excursions?: boolean;
   now?: () => number;
 }): SimulatedWalk {
+  let trail = climbedTrail;
+  let trailId = climbedTrailId;
   let samples: WalkSample[] = buildSimulatedWalk(trail, { excursions });
   let tS = Math.max(0, Math.min(1, startFraction)) * walkDurationS(samples);
   let currentSpeed = speed;
@@ -112,7 +123,7 @@ export function createSimulatedWalk({
 
   const tick = () => {
     const at = now();
-    const elapsedS = (at - lastTick) / 1000;
+    const elapsedS = Math.min(MAX_TICK_ELAPSED_S, Math.max(0, (at - lastTick) / 1000));
     lastTick = at;
     tS = Math.min(walkDurationS(samples), tS + elapsedS * currentSpeed);
     emit();
@@ -148,6 +159,22 @@ export function createSimulatedWalk({
     setSpeed(next) {
       currentSpeed = next;
       emit();
+    },
+    setDescent(next, nextId) {
+      const firstDown = samples.findIndex((sample) => sample.phase === 'down' || sample.phase === 'done');
+      if (firstDown > 0 && tS < samples[firstDown].tS) {
+        const top = samples[firstDown - 1];
+        samples = [...samples.slice(0, firstDown), ...descentSamples(next, next.lengthM, top.tS)];
+      } else {
+        const here = sampleAt(samples, tS);
+        const along = locateOnTrail(here, next)?.distanceAlongM ?? next.lengthM;
+        const kept = samples.filter((sample) => sample.tS <= tS);
+        samples = [...kept, { ...here, tS }, ...descentSamples(next, along, tS)];
+      }
+      trail = next;
+      trailId = nextId;
+      emit();
+      start();
     },
     goOffTrail() {
       samples = insertExcursion(trail, samples, tS, 'long').samples;

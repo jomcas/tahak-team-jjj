@@ -26,6 +26,8 @@ const en = {
   close: 'Close',
   emptyTitle: 'Nothing here yet',
   emptyBody: 'This part of Tahak is still being built.',
+  hikeReturnBar: 'Hike in progress',
+  hikeReturnAction: 'Return to Hike',
 };
 
 const fil: Record<keyof typeof en, string> = {
@@ -53,6 +55,8 @@ const fil: Record<keyof typeof en, string> = {
   close: 'Isara',
   emptyTitle: 'Wala pang laman dito',
   emptyBody: 'Ginagawa pa ang bahaging ito ng Tahak.',
+  hikeReturnBar: 'Kasalukuyang naka-Hike',
+  hikeReturnAction: 'Bumalik sa Hike',
 };
 
 export default { en, fil };

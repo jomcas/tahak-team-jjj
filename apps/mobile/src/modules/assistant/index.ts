@@ -15,7 +15,7 @@
 
 import { withModelGate } from '../assistant-model';
 import type { FeatureModule } from '../types';
-import { AskScreen } from './AskScreen';
+import { AskScreen, HikeAskSheet } from './AskScreen';
 import { listenForAssistantLinks } from './bench';
 import { startIndexing } from './vectorIndex';
 
@@ -34,4 +34,12 @@ export default {
   Screen: withModelGate(AskScreen),
   hikeModes: ['solo', 'group'],
   offlineNeeds: ['model', 'guide-library'],
+  hikeTool: {
+    id: 'ask',
+    label: { en: 'Ask', fil: 'Magtanong' },
+    icon: 'message-outline',
+    order: 1,
+    primary: true,
+    Sheet: withModelGate(HikeAskSheet),
+  },
 } satisfies FeatureModule;

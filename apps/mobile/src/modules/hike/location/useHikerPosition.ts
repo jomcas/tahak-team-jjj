@@ -10,6 +10,8 @@ export type HikerPosition = {
   longitude: number;
   /** Horizontal accuracy in metres, if the phone reports it. */
   accuracyM: number | null;
+  /** Altitude in metres above the WGS84 ellipsoid, if the phone reports it. */
+  altitudeM?: number | null;
   /** When the fix was taken, in ms since the epoch. */
   timestamp: number;
 };
@@ -25,6 +27,7 @@ function toPosition(location: Location.LocationObject): HikerPosition {
     latitude: location.coords.latitude,
     longitude: location.coords.longitude,
     accuracyM: location.coords.accuracy ?? null,
+    altitudeM: location.coords.altitude ?? null,
     timestamp: location.timestamp,
   };
 }

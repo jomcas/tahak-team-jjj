@@ -24,9 +24,9 @@
 
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import * as Notifications from 'expo-notifications';
-import { Alert, Platform, Vibration } from 'react-native';
+import { Alert, AppState, Platform, Vibration } from 'react-native';
 
-import { DEVIATION_NOTIFICATION_ID, showsWhileOpen } from './notificationIds';
+import { DEVIATION_NOTIFICATION_ID, shouldShow, showsWhileOpen } from './notificationIds';
 
 export const DEVIATION_CHANNEL_ID = 'deviation';
 /** Off, then on and off in ms: three 700 ms pulses, unlike a message's short buzz. */
@@ -39,15 +39,19 @@ const DEVIATION_SOUND = require('../../../../assets/sounds/deviation_alert.wav')
 // (this Deviation, and a group member's Deviation or Flare) still pop up: on a Hike the phone
 // is often in a pocket with Tahak on screen, and a paired watch only buzzes for a posted
 // notification. Any other notification is left to the screen. This handler is the app's only
-// one and covers every notification Tahak posts. On Android a notification shown without
-// "sound" gets no heads-up, so shouldPlaySound stays true; the channels themselves are silent.
+// one and covers every notification Tahak posts, also while Tahak runs in the background (the
+// location task keeps its process alive). Hike progress notifications show only then, while
+// Tahak is not on screen. On Android a notification shown without "sound" gets no heads-up, so
+// shouldPlaySound stays true for the alarms; their channels themselves are silent.
 Notifications.setNotificationHandler({
   handleNotification: async (notification) => {
-    const alarm = showsWhileOpen(notification.request.identifier);
+    const id = notification.request.identifier;
+    const alarm = showsWhileOpen(id);
+    const show = shouldShow(id, AppState.currentState === 'active');
     return {
       shouldShowBanner: alarm,
-      shouldShowList: alarm,
-      shouldPlaySound: alarm,
+      shouldShowList: show,
+      shouldPlaySound: show,
       shouldSetBadge: false,
       priority: alarm ? Notifications.AndroidNotificationPriority.MAX : Notifications.AndroidNotificationPriority.DEFAULT,
     };

@@ -16,6 +16,15 @@ const en = {
   notChecked: 'Not yet checked against Red Cross material',
   emptyTitle: 'No Guides yet',
   emptyBody: 'The Guide Library is empty in this build.',
+  searchPlaceholder: 'Search Guides…',
+  emergencySection: 'Emergency',
+  ordinarySection: 'Trail and camp',
+  noMatches: 'No Guide matches that search.',
+  stepOf: 'Step {current} of {total}',
+  previousStep: 'Back',
+  nextStep: 'Next step',
+  showAllSteps: 'Full Guide',
+  showStepByStep: 'One step at a time',
 };
 
 const fil: Record<keyof typeof en, string> = {
@@ -33,6 +42,15 @@ const fil: Record<keyof typeof en, string> = {
   notChecked: 'Hindi pa naikukumpara sa materyales ng Red Cross',
   emptyTitle: 'Wala pang Guide',
   emptyBody: 'Walang laman ang Guide Library sa build na ito.',
+  searchPlaceholder: 'Maghanap ng Guide…',
+  emergencySection: 'Pang-emergency',
+  ordinarySection: 'Sa trail at camp',
+  noMatches: 'Walang Guide na tugma sa hinanap mo.',
+  stepOf: 'Hakbang {current} sa {total}',
+  previousStep: 'Nakaraan',
+  nextStep: 'Susunod',
+  showAllSteps: 'Buong Guide',
+  showStepByStep: 'Isa-isang hakbang',
 };
 
 export default { en, fil };

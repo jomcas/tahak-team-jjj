@@ -1,5 +1,5 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useStrings, useTheme } from '../../../settings/preferences';
 import { textStyles } from '../../../theme/typography';
@@ -11,16 +11,29 @@ import { WAYPOINT_ICONS } from './parts';
 /**
  * The top of the map during a Hike: the next Waypoint (type icon and name) with the distance
  * along the Trail and the ETA, in one olive banner like a turn card in a navigation app
- * (Mobbin refs: Grab Driver, Apple Maps). A Deviation replaces it in the same place.
+ * (Mobbin refs: Grab Driver, Apple Maps). Two lines only, with the Trail progress as a thin
+ * straight orange line inside its bottom edge (it replaces the dock's progress row). Tapping it opens
+ * the Waypoints list. A Deviation replaces it in the same place.
  */
-export function NextWaypointBanner({ view }: { view: HikeView | null }) {
+export function NextWaypointBanner({ view, onPress }: { view: HikeView | null; onPress?: () => void }) {
   const s = useStrings(strings);
   const { colors } = useTheme();
   const next = view?.next ?? null;
   const water = next?.waypoint.type === 'water';
+  const percent = view ? Math.round(view.progress * 100) : 0;
+  const progressText = view ? fill(view.leg === 'up' ? s.progressUp : s.progressDown, { percent }) : '';
 
   return (
-    <View accessibilityLiveRegion="polite" style={[styles.banner, { backgroundColor: colors.primary }]}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLiveRegion="polite"
+      accessibilityHint={s.toolWaypoints}
+      accessibilityValue={view ? { min: 0, max: 100, now: percent, text: progressText } : undefined}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [styles.banner, { backgroundColor: colors.primary, opacity: pressed ? 0.92 : 1 }]}
+    >
+      <View style={styles.row}>
       {!view ? (
         <Text style={[textStyles.bodyStrong, styles.grow, { color: colors.onPrimary }]}>{s.waitingForPosition}</Text>
       ) : next ? (
@@ -33,9 +46,6 @@ export function NextWaypointBanner({ view }: { view: HikeView | null }) {
             />
           </View>
           <View style={styles.grow}>
-            <Text style={[textStyles.label, { color: colors.onPrimary }]} numberOfLines={1}>
-              {fill(s.nextWaypoint, { type: s[next.waypoint.type] })}
-            </Text>
             <Text style={[textStyles.heading, { color: colors.onPrimary }]} numberOfLines={1}>
               {next.waypoint.name}
             </Text>
@@ -52,30 +62,50 @@ export function NextWaypointBanner({ view }: { view: HikeView | null }) {
           </Text>
         </>
       )}
-    </View>
+      </View>
+      {view ? (
+        <View style={[styles.track, { backgroundColor: colors.tint }]}>
+          <View style={[styles.bar, { backgroundColor: colors.trail, width: `${percent}%` }]} />
+        </View>
+      ) : null}
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   banner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    minHeight: 64,
     borderRadius: 16,
-    paddingVertical: 8,
-    paddingLeft: 8,
-    paddingRight: 12,
+    overflow: 'hidden',
     elevation: 4,
     shadowColor: '#000000',
     shadowOpacity: 0.2,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
   },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 58,
+    paddingVertical: 6,
+    paddingLeft: 8,
+    paddingRight: 12,
+  },
+  track: {
+    height: 4,
+    borderRadius: 2,
+    marginHorizontal: 14,
+    marginBottom: 8,
+    overflow: 'hidden',
+  },
+  bar: {
+    height: '100%',
+    borderRadius: 2,
+  },
   tile: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     borderWidth: 3,
     alignItems: 'center',
     justifyContent: 'center',

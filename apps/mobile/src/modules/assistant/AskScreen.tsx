@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePreferences, useStrings, useTheme } from '../../settings/preferences';
 import type { Palette } from '../../theme/tokens';
 import { textStyles } from '../../theme/typography';
+import type { HikeToolProps } from '../types';
 import { DistressCard, EmergencyGuideCard } from '../emergency';
 import { openGuide } from '../guides';
 import { answer, testFlags } from './assistant';
@@ -46,6 +47,42 @@ const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).sli
 
 /** The Ask tab (U4): a chat with the on-device Assistant, answering from the search corpus. */
 export function AskScreen() {
+  return <AskChat />;
+}
+
+/** Compact Assistant chat embedded in Hike mode's bottom sheet over the live map. */
+export function HikeAskSheet({ nextWaypointName, inDeviation, onExpand }: HikeToolProps) {
+  const s = useStrings(strings);
+  const suggestions = inDeviation
+    ? [s.hikeSuggestBackToTrail, s.hikeSuggestLost, s.exampleWater]
+    : [
+        nextWaypointName ? fill(s.hikeSuggestNext, { name: nextWaypointName }) : s.hikeSuggestNextGeneric,
+        s.exampleWater,
+        s.exampleFood,
+      ];
+
+  return (
+    <AskChat
+      compact
+      suggestions={suggestions}
+      scopeNote={s.hikeScopeNote}
+      onFocusInput={onExpand}
+    />
+  );
+}
+
+/** Reusable on-device Assistant chat shared by the Ask tab and Hike mode's Ask sheet. */
+export function AskChat({
+  compact = false,
+  suggestions,
+  scopeNote,
+  onFocusInput,
+}: {
+  compact?: boolean;
+  suggestions?: readonly string[];
+  scopeNote?: string;
+  onFocusInput?: () => void;
+}) {
   const s = useStrings(strings);
   const { colors } = useTheme();
   const { language } = usePreferences();
@@ -173,18 +210,27 @@ export function AskScreen() {
           keyboardShouldPersistTaps="handled"
           onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
           ListHeaderComponent={
-            <View style={styles.intro}>
-              <Text style={[textStyles.heading, ink]}>{s.introTitle}</Text>
-              <Text style={[textStyles.body, muted]}>{s.introBody}</Text>
-              {messages.length === 0 ? (
-                <View style={styles.chips}>
-                  {[s.exampleWater, s.exampleFood, s.exampleDownload].map((example) => (
-                    <Chip key={example} label={example} onPress={() => send(example)} colors={colors} disabled={busy} />
-                  ))}
+            compact ? (
+              messages.length === 0 ? (
+                <View style={styles.compactIntro}>
+                  <Text style={[textStyles.body, muted]}>{s.hikeIntroEmpty}</Text>
+                  {ignorePacks ? <Text style={[textStyles.label, { color: colors.onButter, backgroundColor: colors.butter }, styles.banner]}>{s.packsIgnored}</Text> : null}
                 </View>
-              ) : null}
-              {ignorePacks ? <Text style={[textStyles.label, { color: colors.onButter, backgroundColor: colors.butter }, styles.banner]}>{s.packsIgnored}</Text> : null}
-            </View>
+              ) : null
+            ) : (
+              <View style={styles.intro}>
+                <Text style={[textStyles.heading, ink]}>{s.introTitle}</Text>
+                <Text style={[textStyles.body, muted]}>{s.introBody}</Text>
+                {messages.length === 0 ? (
+                  <View style={styles.chips}>
+                    {[s.exampleWater, s.exampleFood, s.exampleDownload].map((example) => (
+                      <Chip key={example} label={example} onPress={() => send(example)} colors={colors} disabled={busy} />
+                    ))}
+                  </View>
+                ) : null}
+                {ignorePacks ? <Text style={[textStyles.label, { color: colors.onButter, backgroundColor: colors.butter }, styles.banner]}>{s.packsIgnored}</Text> : null}
+              </View>
+            )
           }
           renderItem={({ item }) =>
             item.role === 'user' ? (
@@ -217,6 +263,20 @@ export function AskScreen() {
           </View>
         ) : null}
 
+        {compact && suggestions && suggestions.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.compactChips}
+            keyboardShouldPersistTaps="handled"
+            style={[styles.compactChipBar, { borderTopColor: colors.line, backgroundColor: colors.surface }]}
+          >
+            {suggestions.map((example) => (
+              <Chip key={example} label={example} onPress={() => void send(example)} colors={colors} disabled={busy} />
+            ))}
+          </ScrollView>
+        ) : null}
+
         <View style={[styles.inputBar, { borderTopColor: colors.line, backgroundColor: colors.page }]}>
           <Pressable
             accessibilityRole="button"
@@ -231,7 +291,8 @@ export function AskScreen() {
           <TextInput
             value={question}
             onChangeText={setQuestion}
-            placeholder={photo ? s.photoPlaceholder : s.inputPlaceholder}
+            onFocus={onFocusInput}
+            placeholder={photo ? s.photoPlaceholder : compact ? s.hikeInputPlaceholder : s.inputPlaceholder}
             placeholderTextColor={colors.muted}
             multiline
             maxLength={500}
@@ -248,6 +309,12 @@ export function AskScreen() {
             <MaterialCommunityIcons name="send" size={22} color={colors.onPrimary} />
           </Pressable>
         </View>
+        {scopeNote ? (
+          <View style={[styles.scopeRow, { backgroundColor: colors.page }]}>
+            <MaterialCommunityIcons name="database-check-outline" size={14} color={colors.muted} />
+            <Text numberOfLines={1} style={[textStyles.label, muted]}>{scopeNote}</Text>
+          </View>
+        ) : null}
       </KeyboardAvoidingView>
 
       <SourceSheet chunks={sheet} onClose={() => setSheet(null)} s={s} colors={colors} />
@@ -419,6 +486,10 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   list: { padding: 16, gap: 12 },
   intro: { gap: 8, marginBottom: 4 },
+  compactIntro: { gap: 8, paddingVertical: 6 },
+  compactChipBar: { flexGrow: 0, borderTopWidth: StyleSheet.hairlineWidth },
+  compactChips: { paddingHorizontal: 12, paddingVertical: 8, gap: 8 },
+  scopeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 12, paddingBottom: 8 },
   banner: { padding: 8, borderRadius: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { minHeight: 36, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 8, justifyContent: 'center' },

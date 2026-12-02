@@ -26,11 +26,11 @@ export function ModelGate({ children }: { children: ReactNode }) {
 }
 
 /** A screen that shows <ModelGate> until the model is ready, then the given screen. */
-export function withModelGate(Screen: ComponentType): ComponentType {
-  function GatedScreen() {
+export function withModelGate<P extends object = Record<string, never>>(Screen: ComponentType<P>): ComponentType<P> {
+  function GatedScreen(props: P) {
     return (
       <ModelGate>
-        <Screen />
+        <Screen {...props} />
       </ModelGate>
     );
   }

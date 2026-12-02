@@ -33,6 +33,8 @@ module.exports = {
     },
     plugins: [
       'expo-dev-client',
+      // Plays Memory videos on the phone (no background playback, no picture-in-picture).
+      ['expo-video', { supportsBackgroundPlayback: false, supportsPictureInPicture: false }],
       [
         'expo-font',
         {
@@ -50,10 +52,12 @@ module.exports = {
       [
         'expo-image-picker',
         {
-          // The Assistant spike's "Take photo". No photo library access is needed.
+          // The Assistant spike's "Take photo". No photo library access is needed. The
+          // microphone is not set to false here: that would block RECORD_AUDIO for the whole
+          // app, and Memory videos (expo-camera below) record sound with it.
           cameraPermission: 'Tahak uses the camera so you can ask the Assistant about a photo.',
           photosPermission: false,
-          microphonePermission: false,
+          microphonePermission: 'Tahak uses the microphone to record sound with videos you take on your Hike.',
         },
       ],
       // On-device model runtime. Adds the optional OpenCL (Adreno GPU) and Hexagon (NPU)
@@ -95,12 +99,13 @@ module.exports = {
       [
         'expo-camera',
         {
-          // The Group Hike's QR scanner (#23). CameraView reads QR codes with ML Kit's bundled
-          // barcode model (com.google.mlkit:barcode-scanning), so it works offline. No video,
-          // so no microphone.
-          cameraPermission: 'Tahak uses the camera to scan a Group Hike QR code.',
-          microphonePermission: false,
-          recordAudioAndroid: false,
+          // The Group Hike's QR scanner (#23), and Memories: photos and short videos taken
+          // during a Hike. CameraView reads QR codes with ML Kit's bundled barcode model
+          // (com.google.mlkit:barcode-scanning), so it works offline. The microphone is only
+          // for a Memory video's sound; without it, videos record silently.
+          cameraPermission: 'Tahak uses the camera to scan a Group Hike QR code and to take photos and videos on your Hike.',
+          microphonePermission: 'Tahak uses the microphone to record sound with videos you take on your Hike.',
+          recordAudioAndroid: true,
         },
       ],
       // Google Nearby Connections for the Group Hike (#23): Bluetooth, Wi-Fi and nearby-devices

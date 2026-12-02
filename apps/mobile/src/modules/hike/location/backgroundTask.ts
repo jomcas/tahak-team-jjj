@@ -1,6 +1,8 @@
 import { sendAlert } from '../../alerts';
 import { clearDeviationAlert, startDeviationAlert } from '../deviation/alerts';
 import { fill, formatDistance } from '../format';
+import { dismissProgressNotifications, postProgress } from '../progress/progressAlerts';
+import { formatClock } from '../trail/recording';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -36,7 +38,7 @@ export function endBackgroundHike(hikeId: string): Promise<void> {
   endedHikes.add(hikeId);
   backgroundSnapshot.clear(hikeId);
   return enqueue(async () => {
-    try { await backgroundState.close(hikeId); } finally { await clearDeviationAlert(); }
+    try { await backgroundState.close(hikeId); } finally { await clearDeviationAlert(); await dismissProgressNotifications(); }
   });
 }
 
@@ -44,12 +46,21 @@ TaskManager.defineTask<HikeLocationTaskData>(HIKE_LOCATION_TASK, ({ data, error 
   if (!error && data?.locations) {
     const state = await backgroundState.current();
     if (state && !endedHikes.has(state.hikeId)) {
-      const result = await backgroundState.process(state.hikeId, data.locations.map(({ coords, timestamp }) => ({ latitude: coords.latitude, longitude: coords.longitude, timestamp, accuracyM: coords.accuracy ?? undefined })));
+      const result = await backgroundState.process(state.hikeId, data.locations.map(({ coords, timestamp }) => ({ latitude: coords.latitude, longitude: coords.longitude, timestamp, accuracyM: coords.accuracy ?? undefined, altitudeM: coords.altitude ?? undefined })));
       if (endedHikes.has(state.hikeId)) return;
       for (const transition of result.transitions) {
         if (endedHikes.has(state.hikeId)) return;
         const { latitude, longitude, timestamp } = transition.position;
-        if (transition.event === 'cleared') {
+        if (transition.event === 'progress') {
+          // Hike progress (summit, back at the jump-off): the quiet tier, shown only while
+          // Tahak is in the background (the screen shows its own cards).
+          const text = result.state?.progressText;
+          if (text && AppState.currentState !== 'active') {
+            const notice = transition.kind === 'summit' ? text.summit : text.jumpOff;
+            const time = formatClock(Math.max(0, (timestamp - state.startedAt) / 1000));
+            await postProgress({ ...notice, body: fill(notice.body, { time }) }, text.channel);
+          }
+        } else if (transition.event === 'cleared') {
           sendAlert('deviation-cleared', { latitude, longitude }, { time: timestamp });
           await clearDeviationAlert();
         } else {

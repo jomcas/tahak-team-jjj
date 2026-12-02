@@ -45,6 +45,29 @@ The project is designed around the idea that a hiker should still be able to nav
 - Answers follow the UI language, with English default and Taglish support in Filipino mode
 - Works independently of cloud connectivity after the destination pack is available
 
+### Local AI benchmarks
+
+Measured on a Samsung Galaxy Z Flip 6 in airplane mode, Qwen3.5-4B Q4_K_M on the CPU with 6 threads ([#2](https://github.com/jomcas/jajj-app-builders-2k26/issues/2), [`docs/plan.md`](docs/plan.md)):
+
+| Case | Result |
+|---|---|
+| Model load | 5.7 s (vision file 0.7 s) |
+| Taglish question (245 prompt tokens) | first token 5.0 s, then 11.2 tok/s; prompt 49 tok/s |
+| Photo, 574×768 (683 prompt tokens) | first token 92 s, then 6.6 tok/s; 53 s when capped at 256 image tokens |
+| Photo, full-size camera (972 image tokens, warm phone) | first token 219 s, then 3.9 tok/s |
+| Peak memory | 4.7 GB PSS (mmap off) |
+
+Speed drops from about 11 to about 7 tok/s once the phone is warm. In the Assistant's test-set runs, the first token took about 6–10 s for repeated English questions and 15–37 s for the first question in a language or on a warm phone ([Wave 2 report](docs/waves/wave-2-report.md)).
+
+To reproduce, run the on-device bench over adb and read the logcat tag `TAHAK_ASSISTANT_BENCH`:
+
+```bash
+adb shell am start -a android.intent.action.VIEW -d "tahak://assistant/bench?mode=full" com.tahak.app
+adb logcat -d -s TAHAK_ASSISTANT_BENCH:I
+```
+
+The bench code is in [`apps/mobile/src/modules/assistant/bench.ts`](apps/mobile/src/modules/assistant/bench.ts).
+
 ## Technologies and frameworks
 
 ### Mobile app

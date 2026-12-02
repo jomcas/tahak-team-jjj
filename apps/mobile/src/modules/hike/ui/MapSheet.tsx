@@ -24,10 +24,13 @@ const SWIPE_PX = 24;
 export function MapSheet({
   peek,
   more,
+  footer,
   initiallyExpanded = false,
 }: {
-  peek: ReactNode;
+  peek: ReactNode | ((expanded: boolean) => ReactNode);
   more?: ReactNode;
+  /** Always pinned at the bottom of the card (e.g. the primary Start CTA). */
+  footer?: ReactNode;
   initiallyExpanded?: boolean;
 }) {
   const s = useStrings(strings);
@@ -69,7 +72,7 @@ export function MapSheet({
         </Pressable>
       ) : null}
       <View style={styles.content}>
-        {peek}
+        {typeof peek === 'function' ? peek(expanded) : peek}
         {hasMore && expanded ? (
           <ScrollView
             style={{ maxHeight: Math.round(height * 0.42) }}
@@ -79,6 +82,7 @@ export function MapSheet({
             {more}
           </ScrollView>
         ) : null}
+        {footer}
       </View>
     </Panel>
   );

@@ -141,11 +141,14 @@ function HikeModeChoice({ mode, onChange }: { mode: HikeMode; onChange: (mode: H
         onPress={() => onChange(value)}
         style={({ pressed }) => [
           styles.segment,
-          { backgroundColor: selected ? colors.primary : 'transparent', opacity: pressed ? 0.85 : 1 },
+          selected
+            ? { backgroundColor: colors.tint, borderColor: colors.primary, borderWidth: 1.5 }
+            : { borderColor: 'transparent', borderWidth: 1.5 },
+          { opacity: pressed ? 0.85 : 1 },
         ]}
       >
-        <MaterialCommunityIcons name={icon} size={18} color={selected ? colors.onPrimary : colors.muted} />
-        <Text style={[textStyles.bodyStrong, { color: selected ? colors.onPrimary : colors.muted }]}>{label}</Text>
+        <MaterialCommunityIcons name={icon} size={16} color={selected ? colors.onTint : colors.muted} />
+        <Text style={[textStyles.labelStrong, { color: selected ? colors.onTint : colors.muted }]}>{label}</Text>
       </Pressable>
     );
   };
@@ -154,7 +157,7 @@ function HikeModeChoice({ mode, onChange }: { mode: HikeMode; onChange: (mode: H
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={s.hikeModeLabel}
-      style={[styles.segmented, { borderColor: colors.line }]}
+      style={[styles.segmented, { backgroundColor: colors.page, borderColor: colors.line }]}
     >
       {option('solo', s.soloHike, 'account')}
       {option('group', s.groupHike, 'account-group')}
@@ -276,72 +279,79 @@ export function TrailPickerCard({
     );
   };
 
-  const peek = (
+  const peek = (expanded: boolean) => (
     <>
-      <DestinationChooser
-        destinationId={destinationId}
-        destinations={destinations}
-        onChoose={onChooseDestination}
-        locked={destinationLocked}
-      />
-      {trails.length === 0 ? (
-        <Text style={[textStyles.body, { color: colors.ink }]}>{s.noTrails}</Text>
-      ) : selected ? (
-        trailRow(selected, false)
-      ) : null}
-      {mode === 'group' ? (
-        <View style={styles.groupButtons}>
-          <PanelButton
-            label={s.startGroupHike}
-            icon="qrcode"
-            large
-            onPress={onStartGroup}
-            accessibilityHint={s.startGroupHikeHint}
-            disabled={selectedId === null || trails.length === 0 || !memberName.trim()}
-          />
-          <PanelButton
-            label={s.joinGroupHike}
-            icon="qrcode-scan"
-            kind="tint"
-            onPress={onJoinGroup}
-            accessibilityHint={s.joinGroupHikeHint}
-            disabled={selectedId === null || trails.length === 0 || !memberName.trim()}
+      <View style={styles.topRow}>
+        <View style={styles.grow}>
+          <DestinationChooser
+            destinationId={destinationId}
+            destinations={destinations}
+            onChoose={onChooseDestination}
+            locked={destinationLocked}
           />
         </View>
-      ) : (
-        <PanelButton
-          label={simulation ? s.startSimulatedWalk : s.startHike}
-          icon={simulation ? 'walk' : 'hiking'}
-          large
-          onPress={onStart}
-          disabled={selectedId === null || trails.length === 0}
-        />
-      )}
+        <HikeModeChoice mode={mode} onChange={onModeChange} />
+      </View>
+      {trails.length === 0 ? (
+        <Text style={[textStyles.body, { color: colors.ink }]}>{s.noTrails}</Text>
+      ) : !expanded && selected ? (
+        trailRow(selected, false)
+      ) : null}
     </>
   );
 
   const more = (
     <>
-      <HikeModeChoice mode={mode} onChange={onModeChange} />
-      {mode === 'group' ? <GroupNameField name={memberName} onChange={onMemberNameChange} /> : null}
-      {trails.length > 1 ? (
-        <>
-          <Text accessibilityRole="header" style={[textStyles.heading, { color: colors.ink }]}>
-            {s.pickTrail}
-          </Text>
-          <View accessibilityRole="radiogroup" style={styles.list}>
-            {trails.map((trail) => trailRow(trail, true))}
-          </View>
-        </>
+      {trails.length > 0 ? (
+        <View accessibilityRole="radiogroup" style={styles.list}>
+          {trails.map((trail) => trailRow(trail, trails.length > 1))}
+        </View>
       ) : null}
+      {mode === 'group' ? <GroupNameField name={memberName} onChange={onMemberNameChange} /> : null}
     </>
   );
 
-  // Group mode needs the name field, so it opens with the rest showing.
-  return <MapSheet peek={peek} more={more} initiallyExpanded={mode === 'group'} />;
+  const footer =
+    mode === 'group' ? (
+      <View style={styles.groupButtons}>
+        <PanelButton
+          label={s.startGroupHike}
+          icon="qrcode"
+          large
+          onPress={onStartGroup}
+          accessibilityHint={s.startGroupHikeHint}
+          disabled={selectedId === null || trails.length === 0 || !memberName.trim()}
+        />
+        <PanelButton
+          label={s.joinGroupHike}
+          icon="qrcode-scan"
+          kind="tint"
+          onPress={onJoinGroup}
+          accessibilityHint={s.joinGroupHikeHint}
+          disabled={selectedId === null || trails.length === 0 || !memberName.trim()}
+        />
+      </View>
+    ) : (
+      <PanelButton
+        label={simulation ? s.startSimulatedWalk : s.startHike}
+        icon={simulation ? 'walk' : 'hiking'}
+        large
+        onPress={onStart}
+        disabled={selectedId === null || trails.length === 0}
+      />
+    );
+
+  // Open expanded by default so every Trail is visible right away, with Start pinned at the bottom.
+  return <MapSheet peek={peek} more={more} footer={footer} initiallyExpanded />;
 }
 
 const styles = StyleSheet.create({
+  topRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+  },
   list: {
     gap: 8,
   },
@@ -381,21 +391,18 @@ const styles = StyleSheet.create({
   segmented: {
     flexDirection: 'row',
     borderRadius: 12,
-    borderWidth: 1.5,
-    overflow: 'hidden',
+    borderWidth: 1,
+    padding: 3,
+    gap: 2,
   },
   segment: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    // With wrap on, alignContent (default flex-start) places the line, so center it too.
-    alignContent: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
-    minHeight: 48,
-    paddingHorizontal: 6,
-    paddingVertical: 4,
+    gap: 4,
+    minHeight: 40,
+    paddingHorizontal: 10,
+    borderRadius: 9,
   },
   nameField: {
     gap: 6,

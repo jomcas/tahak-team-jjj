@@ -65,7 +65,7 @@ function fakeFs(initial: Record<string, number> = {}) {
       sizes.delete(path);
       removed.push(path);
     },
-    download(url, path, from, onProgress): Transfer {
+    download(url, path, from, _total, onProgress): Transfer {
       calls.push({ url, path, from });
       // Like the native task: a fresh start truncates, a resume keeps the first `from` bytes.
       sizes.set(path, from);

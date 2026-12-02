@@ -49,6 +49,13 @@ const en = {
   topicWater: 'Water',
   topicCampsites: 'Campsites',
   topicHazards: 'Hazards',
+  hikeScopeNote: 'Using your Destination Pack and live GPS · works offline',
+  hikeSuggestNext: 'How far to {name}?',
+  hikeSuggestNextGeneric: 'How far to the next Waypoint?',
+  hikeSuggestBackToTrail: 'How far back to the Trail?',
+  hikeSuggestLost: 'I think I am lost',
+  hikeIntroEmpty: 'Ask about this Trail, your progress, or what to do. Everything works offline.',
+  hikeInputPlaceholder: 'Ask about this Hike…',
 };
 
 const fil: Record<keyof typeof en, string> = {
@@ -96,6 +103,13 @@ const fil: Record<keyof typeof en, string> = {
   topicWater: 'Tubig',
   topicCampsites: 'Mga campsite',
   topicHazards: 'Mga panganib',
+  hikeScopeNote: 'Gamit ang Destination Pack at live GPS · gumagana offline',
+  hikeSuggestNext: 'Gaano pa kalayo sa {name}?',
+  hikeSuggestNextGeneric: 'Gaano pa kalayo sa susunod na Waypoint?',
+  hikeSuggestBackToTrail: 'Gaano kalayo pabalik sa Trail?',
+  hikeSuggestLost: 'Parang naligaw ako',
+  hikeIntroEmpty: 'Magtanong tungkol sa Trail na ito, layo mo, o gagawin. Gumagana lahat offline.',
+  hikeInputPlaceholder: 'Magtanong tungkol sa Hike na ito…',
 };
 
 export default { en, fil };

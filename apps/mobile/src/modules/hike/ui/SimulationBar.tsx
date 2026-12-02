@@ -32,95 +32,96 @@ export function SimulationBar({
   const sim = useSyncExternalStore(walk.subscribe, walk.getSnapshot);
   const nextSpeed = SPEEDS.find((speed) => speed > sim.speed) ?? SPEEDS[0];
   const [open, setOpen] = useState(false);
+  const chipTitle = sim.paused
+    ? fill(s.simulationChipPaused, { speed: Math.round(sim.speed) })
+    : fill(s.simulationChip, { speed: Math.round(sim.speed) });
   const title = sim.paused
     ? fill(s.simulationPausedTitle, { speed: Math.round(sim.speed) })
     : fill(s.simulationRunning, { speed: Math.round(sim.speed) });
 
-  if (!open) {
-    return (
+  return (
+    <View style={styles.wrap} pointerEvents="box-none">
+      {/* The merged top-left chip stays beside SOS; tapping it opens the panel below SOS. */}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={title}
         // Read out first, so a screen reader always hears the position isn't real.
-        accessibilityHint={s.simulationNote}
-        accessibilityState={{ expanded: false }}
-        onPress={() => setOpen(true)}
+        accessibilityHint={open ? s.simulationControlsHint : s.simulationNote}
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((current) => !current)}
         hitSlop={6}
         style={({ pressed }) => [
           styles.chip,
           { backgroundColor: colors.sky, borderColor: colors.onSky, opacity: pressed ? 0.85 : 1 },
         ]}
       >
-        <MaterialCommunityIcons name="walk" size={18} color={colors.onSky} />
-        <Text style={[textStyles.labelStrong, styles.numbers, { color: colors.onSky }]}>{title}</Text>
-        <MaterialCommunityIcons name="chevron-down" size={18} color={colors.onSky} />
+        <MaterialCommunityIcons name="walk" size={16} color={colors.onSky} />
+        <Text numberOfLines={1} style={[textStyles.labelStrong, styles.numbers, { color: colors.onSky }]}>
+          {chipTitle}
+        </Text>
+        <MaterialCommunityIcons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.onSky} />
       </Pressable>
-    );
-  }
-
-  return (
-    <View
-      accessibilityLiveRegion="polite"
-      style={[styles.bar, { backgroundColor: colors.sky, borderColor: colors.onSky }]}
-    >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: true }}
-        accessibilityHint={s.simulationControlsHint}
-        onPress={() => setOpen(false)}
-        style={styles.row}
-      >
-        <MaterialCommunityIcons name="walk" size={22} color={colors.onSky} />
-        <View style={styles.grow}>
-          <Text style={[textStyles.bodyStrong, styles.numbers, { color: colors.onSky }]}>{title}</Text>
-          <Text style={[textStyles.label, styles.numbers, { color: colors.onSky }]}>
-            {simulationLine(offTrailM, s)}
-          </Text>
+      {open ? (
+        <View
+          accessibilityLiveRegion="polite"
+          style={[styles.bar, { backgroundColor: colors.sky, borderColor: colors.onSky }]}
+        >
+          <View style={styles.row}>
+            <View style={styles.grow}>
+              <Text style={[textStyles.bodyStrong, styles.numbers, { color: colors.onSky }]}>{title}</Text>
+              <Text style={[textStyles.label, styles.numbers, { color: colors.onSky }]}>
+                {simulationLine(offTrailM, s)}
+              </Text>
+            </View>
+          </View>
+          <View style={styles.row}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={sim.paused ? s.simulationResume : s.simulationPause}
+              onPress={() => (sim.paused ? walk.resume() : walk.pause())}
+              style={({ pressed }) => [styles.button, { backgroundColor: colors.surface, opacity: pressed ? 0.85 : 1 }]}
+            >
+              <MaterialCommunityIcons name={sim.paused ? 'play' : 'pause'} size={18} color={colors.ink} />
+              <Text style={[textStyles.labelStrong, { color: colors.ink }]}>
+                {sim.paused ? s.simulationResume : s.simulationPause}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint={s.simulationSpeedHint}
+              onPress={() => walk.setSpeed(nextSpeed)}
+              style={({ pressed }) => [styles.button, { backgroundColor: colors.surface, opacity: pressed ? 0.85 : 1 }]}
+            >
+              <MaterialCommunityIcons name="fast-forward" size={18} color={colors.ink} />
+              <Text style={[textStyles.labelStrong, styles.numbers, { color: colors.ink }]}>
+                {fill(s.simulationSpeed, { speed: nextSpeed })}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => walk.goOffTrail()}
+              style={({ pressed }) => [styles.button, { backgroundColor: colors.surface, opacity: pressed ? 0.85 : 1 }]}
+            >
+              <MaterialCommunityIcons name="call-split" size={18} color={colors.ink} />
+              <Text style={[textStyles.labelStrong, { color: colors.ink }]}>{s.goOffTrail}</Text>
+            </Pressable>
+          </View>
+          {children}
         </View>
-        <MaterialCommunityIcons name="chevron-up" size={22} color={colors.onSky} />
-      </Pressable>
-      <View style={styles.row}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={sim.paused ? s.simulationResume : s.simulationPause}
-          onPress={() => (sim.paused ? walk.resume() : walk.pause())}
-          style={({ pressed }) => [styles.button, { backgroundColor: colors.surface, opacity: pressed ? 0.85 : 1 }]}
-        >
-          <MaterialCommunityIcons name={sim.paused ? 'play' : 'pause'} size={18} color={colors.ink} />
-          <Text style={[textStyles.labelStrong, { color: colors.ink }]}>
-            {sim.paused ? s.simulationResume : s.simulationPause}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityHint={s.simulationSpeedHint}
-          onPress={() => walk.setSpeed(nextSpeed)}
-          style={({ pressed }) => [styles.button, { backgroundColor: colors.surface, opacity: pressed ? 0.85 : 1 }]}
-        >
-          <MaterialCommunityIcons name="fast-forward" size={18} color={colors.ink} />
-          <Text style={[textStyles.labelStrong, styles.numbers, { color: colors.ink }]}>
-            {fill(s.simulationSpeed, { speed: nextSpeed })}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => walk.goOffTrail()}
-          style={({ pressed }) => [styles.button, { backgroundColor: colors.surface, opacity: pressed ? 0.85 : 1 }]}
-        >
-          <MaterialCommunityIcons name="call-split" size={18} color={colors.ink} />
-          <Text style={[textStyles.labelStrong, { color: colors.ink }]}>{s.goOffTrail}</Text>
-        </Pressable>
-      </View>
-      {children}
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  wrap: {
+    gap: 8,
+  },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
+    maxWidth: '70%',
     gap: 4,
     minHeight: 36,
     paddingHorizontal: 10,
