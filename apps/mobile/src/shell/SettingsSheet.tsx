@@ -42,11 +42,11 @@ function Segmented<T extends string>({
   );
 }
 
-/** Manual theme toggle and language switch. Both apply immediately and are remembered. */
+/** Theme, language and simulation mode. All apply immediately and are remembered. */
 export function SettingsSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { colors } = useTheme();
   const s = useStrings(shellStrings);
-  const { themeMode, setThemeMode, language, setLanguage } = usePreferences();
+  const { themeMode, setThemeMode, language, setLanguage, simulationMode, setSimulationMode } = usePreferences();
   const insets = useSafeAreaInsets();
 
   return (
@@ -85,6 +85,17 @@ export function SettingsSheet({ visible, onClose }: { visible: boolean; onClose:
           onSelect={setLanguage}
         />
 
+        <Text style={[textStyles.labelStrong, styles.sectionLabel, { color: colors.muted }]}>{s.simulationHeading}</Text>
+        <Segmented<'off' | 'on'>
+          options={[
+            { value: 'off', label: s.simulationOff },
+            { value: 'on', label: s.simulationOn },
+          ]}
+          selected={simulationMode ? 'on' : 'off'}
+          onSelect={(value) => setSimulationMode(value === 'on')}
+        />
+        <Text style={[textStyles.label, styles.hint, { color: colors.muted }]}>{s.simulationHint}</Text>
+
         <Pressable
           accessibilityRole="button"
           onPress={onClose}
@@ -110,6 +121,9 @@ const styles = StyleSheet.create({
   sectionLabel: {
     marginTop: 20,
     marginBottom: 8,
+  },
+  hint: {
+    marginTop: 6,
   },
   segmented: {
     flexDirection: 'row',

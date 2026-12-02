@@ -172,6 +172,23 @@ export function buildSimulatedWalk(
 }
 
 /** Total simulated duration in seconds. */
+/**
+ * Walking a Trail down from `fromAlongM` towards its jump-off, one second at a time from
+ * `startS`: the way down on another Trail than the one climbed (trail/descent.ts).
+ */
+export function descentSamples(trail: PreparedTrail, fromAlongM: number, startS: number): WalkSample[] {
+  const samples: WalkSample[] = [];
+  let along = Math.max(0, Math.min(trail.lengthM, fromAlongM));
+  let t = startS;
+  while (along > 0) {
+    along = Math.max(0, along - WALK.downMps);
+    t += 1;
+    const { point } = pointAlongTrail(trail, along);
+    samples.push({ ...point, tS: t, phase: along > 0 ? 'down' : 'done', alongM: along, excursion: null, intendedOffM: 0 });
+  }
+  return samples;
+}
+
 export function walkDurationS(samples: readonly WalkSample[]): number {
   return samples.length > 0 ? samples[samples.length - 1].tS : 0;
 }

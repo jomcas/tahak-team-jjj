@@ -5,6 +5,7 @@ import type { FeatureModule } from '../types';
 import type { Language } from '../../i18n/types';
 import { localizeGuide, localizeLibrary, type LocalizedLibrary } from './library';
 import { GuidesScreen } from './GuidesScreen';
+import { HikeGuidesSheet } from './HikeGuidesSheet';
 import { library, listenForGuideLinks } from './store';
 import type { Guide, LocalizedGuide } from './types';
 
@@ -33,7 +34,7 @@ import type { Guide, LocalizedGuide } from './types';
 listenForGuideLinks();
 
 export { GuideIcon } from './GuideIcon';
-export { openGuide } from './store';
+export { openGuide, setGuideOpenHandler } from './store';
 export type { Guide, GuideCategory, GuideKind, GuideSection, LocalizedGuide } from './types';
 export type { LocalizedLibrary } from './library';
 
@@ -62,4 +63,11 @@ export default {
   Screen: GuidesScreen,
   hikeModes: ['solo', 'group'],
   offlineNeeds: ['guide-library'],
+  hikeTool: {
+    id: 'guides',
+    label: { en: 'Guides', fil: 'Mga gabay' },
+    icon: 'book-open-page-variant-outline',
+    order: 2,
+    Sheet: HikeGuidesSheet,
+  },
 } satisfies FeatureModule;

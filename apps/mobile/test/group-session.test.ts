@@ -450,15 +450,23 @@ describe('Nearby permissions (developers.google.com/nearby/connections/android/g
     assert.ok(byName.has('android.permission.CHANGE_WIFI_STATE'));
   });
 
-  test('app.config.js keeps #62’s background location and adds the camera without the microphone', () => {
+  test('app.config.js keeps #62’s background location and the camera, with the microphone only for Memory videos', () => {
     const { expo } = require('../app.config.js');
     const plugin = (name: string) => expo.plugins.find((p: unknown) => (Array.isArray(p) ? p[0] : p) === name);
     const location = plugin('expo-location');
     assert.equal(location[1].isAndroidBackgroundLocationEnabled, true);
     assert.equal(location[1].isAndroidForegroundServiceEnabled, true);
     const camera = plugin('expo-camera');
-    assert.equal(camera[1].recordAudioAndroid, false);
-    assert.equal(camera[1].microphonePermission, false);
+    assert.match(camera[1].cameraPermission, /QR code/);
+    // Memories record video with sound; the microphone is asked for only from the camera's
+    // Video mode, and videos record silently without it.
+    assert.equal(camera[1].recordAudioAndroid, true);
+    assert.match(camera[1].microphonePermission, /videos/);
+    // No other plugin may block it (expo-image-picker's microphonePermission: false removes
+    // RECORD_AUDIO from the whole manifest).
+    assert.notEqual(plugin('expo-image-picker')[1].microphonePermission, false);
+    // The Deviation tone player never records.
+    assert.equal(plugin('expo-audio')[1].recordAudioAndroid, false);
     assert.ok(plugin('./plugins/withNearbyPermissions'));
   });
 });

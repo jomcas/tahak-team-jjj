@@ -18,9 +18,16 @@ const en = {
   languageHeading: 'Language',
   languageEnglish: 'English',
   languageFilipino: 'Filipino',
+  simulationHeading: 'Simulation mode',
+  simulationOff: 'Off',
+  simulationOn: 'On',
+  simulationHint: 'For demos and testing: walks a Trail by itself, without GPS. Simulation controls only appear while this is on.',
+  simulationTag: 'Simulation mode',
   close: 'Close',
   emptyTitle: 'Nothing here yet',
   emptyBody: 'This part of Tahak is still being built.',
+  hikeReturnBar: 'Hike in progress',
+  hikeReturnAction: 'Return to Hike',
 };
 
 const fil: Record<keyof typeof en, string> = {
@@ -40,9 +47,16 @@ const fil: Record<keyof typeof en, string> = {
   languageHeading: 'Wika',
   languageEnglish: 'Ingles',
   languageFilipino: 'Filipino',
+  simulationHeading: 'Mode ng simulation',
+  simulationOff: 'Naka-off',
+  simulationOn: 'Naka-on',
+  simulationHint: 'Para sa demo at testing: kusang nilalakad ang Trail, walang GPS. Lalabas lang ang mga kontrol ng simulation habang naka-on ito.',
+  simulationTag: 'Mode ng simulation',
   close: 'Isara',
   emptyTitle: 'Wala pang laman dito',
   emptyBody: 'Ginagawa pa ang bahaging ito ng Tahak.',
+  hikeReturnBar: 'Kasalukuyang naka-Hike',
+  hikeReturnAction: 'Bumalik sa Hike',
 };
 
 export default { en, fil };

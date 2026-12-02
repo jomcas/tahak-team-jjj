@@ -26,11 +26,15 @@ import {
   trailLayers,
   waypointLayer,
 } from './mapStyle';
+import type { Memory } from '../memories/memory';
 import { MemberMarkers, type MapMember } from './MemberMarkers';
+import { MemoryPins } from './MemoryPins';
 
 export type HikeMapHandle = {
   /** Moves the map to the hiker's position. */
   centerOn(position: Pick<HikerPosition, 'latitude' | 'longitude'>): void;
+  /** Turns the map back to north-up. */
+  resetNorth(): void;
 };
 
 type Inset = { top: number; bottom: number };
@@ -55,9 +59,20 @@ type HikeMapProps = {
   members?: readonly MapMember[];
   /** A member's dot was tapped. */
   onMemberPress?: (member: MapMember) => void;
+  /** Recorded breadcrumb time-lapse frame animated over the offline map. */
+  replay?: { path: readonly [number, number][]; point: { latitude: number; longitude: number } } | null;
+  /** Memories pinned where they were taken. */
+  memories?: readonly Memory[];
+  /** The Memory being shown, drawn larger. */
+  activeMemoryId?: string | null;
+  /** A newly pinned Memory that plays a pin-drop animation. */
+  droppedMemoryId?: string | null;
+  /** A Memory pin was tapped. */
+  onMemoryPress?: (memory: Memory) => void;
 };
 
 const NO_MEMBERS: readonly MapMember[] = [];
+const NO_MEMORIES: readonly Memory[] = [];
 
 // The PMTiles files are cut to zoom 15; MapLibre overzooms them up to MAX_ZOOM.
 const MIN_ZOOM = 8;
@@ -84,6 +99,11 @@ export const HikeMap = forwardRef<HikeMapHandle, HikeMapProps>(function HikeMap(
     inset = NO_INSET,
     members = NO_MEMBERS,
     onMemberPress,
+    replay = null,
+    memories = NO_MEMORIES,
+    activeMemoryId = null,
+    droppedMemoryId = null,
+    onMemoryPress,
   },
   ref,
 ) {
@@ -99,6 +119,29 @@ export const HikeMap = forwardRef<HikeMapHandle, HikeMapProps>(function HikeMap(
   );
   const geojson = useMemo(() => packToGeoJSON(pack), [pack]);
   const hiker = useMemo(() => positionToGeoJSON(position), [position]);
+  const replayGeo = useMemo(
+    () => ({
+      type: 'FeatureCollection' as const,
+      features:
+        replay && replay.path.length >= 2
+          ? [
+              {
+                type: 'Feature' as const,
+                properties: {},
+                geometry: { type: 'LineString' as const, coordinates: [...replay.path] },
+              },
+            ]
+          : [],
+    }),
+    [replay],
+  );
+  const replayMarker = useMemo(
+    () =>
+      positionToGeoJSON(
+        replay ? { latitude: replay.point.latitude, longitude: replay.point.longitude } : null,
+      ),
+    [replay],
+  );
   const [trailOutline, trailLine] = trailLayers(colors);
   const [, trailLineDashed] = trailLayers(colors, { dashed: true });
   const [gpsHalo, gpsDot] = gpsLayers(colors);
@@ -143,15 +186,16 @@ export const HikeMap = forwardRef<HikeMapHandle, HikeMapProps>(function HikeMap(
   // switch remounts it).
   const [loadedMap, setLoadedMap] = useState<string | null>(null);
   const mapReady = loadedMap === mode;
+  const isReplaying = replay !== null;
   const fitTop = Math.max(FIT_PADDING.top, inset.top + 24);
   const fitBottom = Math.max(FIT_PADDING.bottom, inset.bottom + 24);
   useEffect(() => {
-    if (!mapReady || activeTrailId !== null || !geojson.bounds || inset.bottom === 0) return;
+    if (!mapReady || (activeTrailId !== null && !isReplaying) || !geojson.bounds || inset.bottom === 0) return;
     camera.current?.fitBounds(geojson.bounds, {
       padding: { top: fitTop, right: FIT_PADDING.right, left: FIT_PADDING.left, bottom: fitBottom },
       duration: 600,
     });
-  }, [mapReady, activeTrailId, geojson.bounds, inset.bottom, fitTop, fitBottom]);
+  }, [mapReady, activeTrailId, isReplaying, geojson.bounds, inset.bottom, fitTop, fitBottom]);
 
   useImperativeHandle(
     ref,
@@ -163,8 +207,22 @@ export const HikeMap = forwardRef<HikeMapHandle, HikeMapProps>(function HikeMap(
           padding,
           duration: 600,
         }),
+      resetNorth: () => {
+        const last = lastView.current;
+        const center: [number, number] =
+          last && 'center' in last && last.center
+            ? [last.center[0], last.center[1]]
+            : position
+              ? [position.longitude, position.latitude]
+              : [pack.destination.longitude, pack.destination.latitude];
+        camera.current?.easeTo({
+          center,
+          bearing: 0,
+          duration: 400,
+        });
+      },
     }),
-    [padding],
+    [padding, position, pack.destination.longitude, pack.destination.latitude],
   );
 
   return (
@@ -187,7 +245,7 @@ export const HikeMap = forwardRef<HikeMapHandle, HikeMapProps>(function HikeMap(
       // Tahak shows its own always-visible attribution chip (MapControls), which works offline.
       attribution={false}
       logo={false}
-      compass
+      compass={activeTrailId === null}
       compassPosition={{ top: inset.top + 12, right: 12 }}
       scaleBar={false}
       touchPitch={false}
@@ -214,6 +272,41 @@ export const HikeMap = forwardRef<HikeMapHandle, HikeMapProps>(function HikeMap(
         <Layer {...gpsHalo} />
         <Layer {...gpsDot} />
       </GeoJSONSource>
+      <GeoJSONSource id="replay-track" data={replayGeo}>
+        <Layer
+          id="replay-line"
+          type="line"
+          style={{
+            lineColor: colors.gps,
+            lineWidth: 5,
+            lineCap: 'round',
+            lineJoin: 'round',
+          }}
+        />
+      </GeoJSONSource>
+      <GeoJSONSource id="replay-marker" data={replayMarker}>
+        <Layer
+          id="replay-halo"
+          type="circle"
+          style={{ circleRadius: 16, circleColor: colors.trail, circleOpacity: 0.28 }}
+        />
+        <Layer
+          id="replay-dot"
+          type="circle"
+          style={{
+            circleRadius: 8,
+            circleColor: colors.trail,
+            circleStrokeColor: colors.surface,
+            circleStrokeWidth: 3,
+          }}
+        />
+      </GeoJSONSource>
+      <MemoryPins
+        memories={memories}
+        activeId={activeMemoryId}
+        droppedId={droppedMemoryId}
+        onPress={onMemoryPress}
+      />
       <MemberMarkers members={members} onPress={(member) => onMemberPress?.(member)} />
     </Map>
   );

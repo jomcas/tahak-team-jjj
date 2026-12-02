@@ -21,7 +21,16 @@ function load(): GuideLibrary {
 export const library = load();
 
 let openId: string | null = null;
+let openHandler: ((id: string) => void) | null = null;
 const listeners = new Set<() => void>();
+
+/**
+ * Lets full-screen Hike mode intercept openGuide() so Emergency Guides (ADR 0003) and Guide
+ * citations open inside Hike mode's Guides sheet instead of switching away to the Guides tab.
+ */
+export function setGuideOpenHandler(handler: ((id: string) => void) | null) {
+  openHandler = handler;
+}
 
 function setOpenId(next: string | null) {
   if (next === openId) return;
@@ -34,19 +43,20 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-/** The id of the Guide open in the Guides tab, or null for the list. */
+/** The id of the Guide open in the Guides tab (or Hike mode's Guides sheet), or null for the list. */
 export function useOpenGuideId(): string | null {
   return useSyncExternalStore(subscribe, () => openId);
 }
 
 /**
- * Opens a Guide in the Guides tab and brings the tab to the front. Returns false, and changes
- * nothing, when no Guide has that id.
+ * Opens a Guide in Hike mode's sheet (when active) or brings the Guides tab to the front.
+ * Returns false, and changes nothing, when no Guide has that id.
  */
 export function openGuide(id: string): boolean {
   if (!library.getGuide(id)) return false;
   setOpenId(id);
-  focusTab('guides');
+  if (openHandler) openHandler(id);
+  else focusTab('guides');
   return true;
 }
 

@@ -42,9 +42,16 @@ export type ModelFs = {
   /**
    * Downloads url into path. With fromByte > 0 it appends from that offset (Range request);
    * the server may answer with the whole file instead, which then restarts the file.
-   * onProgress gets the file's total bytes written so far, offset included.
+   * totalBytes is the file's full size from the manifest. onProgress gets the file's total
+   * bytes written so far, offset included.
    */
-  download(url: string, path: string, fromByte: number, onProgress: (bytesWritten: number) => void): Transfer;
+  download(
+    url: string,
+    path: string,
+    fromByte: number,
+    totalBytes: number,
+    onProgress: (bytesWritten: number) => void,
+  ): Transfer;
 };
 
 export type DownloaderOptions = {
@@ -193,7 +200,7 @@ export function createModelDownloader(options: DownloaderOptions): ModelDownload
       }
       log(offset > 0 ? `resume ${file.name} from byte ${offset} of ${file.bytes}` : `start ${file.name} (${file.bytes} bytes)`);
       setState({ status: 'downloading', bytesDone: doneBefore + offset, bytesTotal });
-      const current = fs.download(file.url, part, offset, (written) => {
+      const current = fs.download(file.url, part, offset, file.bytes, (written) => {
         if (thisRun !== run) return;
         const bytesDone = doneBefore + Math.min(written, file.bytes);
         const fraction = bytesDone / bytesTotal;

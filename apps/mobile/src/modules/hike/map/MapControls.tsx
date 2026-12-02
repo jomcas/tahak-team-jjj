@@ -1,6 +1,6 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type { ReactNode } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Alert, Linking, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 
 import { useStrings, useTheme } from '../../../settings/preferences';
 import type { Palette } from '../../../theme/tokens';
@@ -10,14 +10,21 @@ import strings from '../strings';
 
 type Strings = Record<keyof (typeof strings)['en'], string>;
 
-/** The licence notice, always visible on the map, offline too. Tapping it does nothing. */
-function AttributionChip({ s, colors }: { s: Strings; colors: Palette }) {
+/** Compact ⓘ button for the OSM/Protomaps licence notice (mobile-friendly attribution). */
+function AttributionButton({ s, colors }: { s: Strings; colors: Palette }) {
   return (
-    <View style={[styles.attribution, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-      <Text style={[styles.attributionText, { color: colors.muted }]} numberOfLines={2}>
-        {s.attribution}
-      </Text>
-    </View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={s.attributionButton}
+      onPress={() => Alert.alert(s.attributionButton, s.attribution, [{ text: s.okay }])}
+      hitSlop={8}
+      style={({ pressed }) => [
+        styles.attributionBtn,
+        { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.7 : 0.9 },
+      ]}
+    >
+      <MaterialCommunityIcons name="information-outline" size={18} color={colors.muted} />
+    </Pressable>
   );
 }
 
@@ -58,6 +65,7 @@ export function MapControls({
   notice,
   children,
   onLayout,
+  onOpenHistory,
 }: {
   permission: LocationPermission;
   onAllowLocation: () => void;
@@ -66,6 +74,8 @@ export function MapControls({
   notice: string | null;
   children?: ReactNode;
   onLayout?: (event: LayoutChangeEvent) => void;
+  /** Opens the saved Hikes (Past hikes). */
+  onOpenHistory?: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStrings(strings);
@@ -90,20 +100,37 @@ export function MapControls({
         </View>
       ) : null}
       <View style={styles.row} pointerEvents="box-none">
-        <AttributionChip s={s} colors={colors} />
-        <View style={[styles.panel, styles.recenterPanel, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+        {onOpenHistory ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={s.recenter}
-            onPress={onRecenter}
-            hitSlop={6}
+            accessibilityHint={s.pastHikesHint}
+            onPress={onOpenHistory}
             style={({ pressed }) => [
-              styles.recenter,
-              { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 },
+              styles.panel,
+              styles.historyButton,
+              { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.85 : 1 },
             ]}
           >
-            <MaterialCommunityIcons name="crosshairs-gps" size={26} color={colors.onPrimary} />
+            <MaterialCommunityIcons name="history" size={20} color={colors.ink} />
+            <Text style={[textStyles.labelStrong, { color: colors.ink }]}>{s.pastHikes}</Text>
           </Pressable>
+        ) : null}
+        <View style={styles.rightStack} pointerEvents="box-none">
+          <AttributionButton s={s} colors={colors} />
+          <View style={[styles.panel, styles.recenterPanel, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={s.recenter}
+              onPress={onRecenter}
+              hitSlop={6}
+              style={({ pressed }) => [
+                styles.recenter,
+                { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 },
+              ]}
+            >
+              <MaterialCommunityIcons name="crosshairs-gps" size={26} color={colors.onPrimary} />
+            </Pressable>
+          </View>
         </View>
       </View>
       {children}
@@ -122,8 +149,12 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     gap: 12,
+  },
+  rightStack: {
+    alignItems: 'center',
+    gap: 8,
   },
   panel: {
     borderRadius: 16,
@@ -137,6 +168,14 @@ const styles = StyleSheet.create({
   messagePanel: {
     padding: 14,
     gap: 12,
+  },
+  historyButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 48,
+    paddingHorizontal: 14,
+    marginLeft: 'auto',
   },
   recenterPanel: {
     padding: 6,
@@ -156,16 +195,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  attribution: {
-    flexShrink: 1,
-    borderRadius: 8,
+  attributionBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  attributionText: {
-    ...textStyles.label,
-    fontSize: 11,
-    lineHeight: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 2,
+    shadowColor: '#000000',
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
   },
 });

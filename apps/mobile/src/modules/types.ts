@@ -1,4 +1,5 @@
-import type { ComponentType } from 'react';
+import type MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import type { ComponentProps, ComponentType } from 'react';
 
 import type { Language } from '../i18n/types';
 
@@ -76,6 +77,39 @@ export type AssistantTool = {
   run: (args: Record<string, unknown>, context: { language: Language }) => Promise<ToolResult>;
 };
 
+/** Context passed to a module's Hike-mode sheet when opened over the live map. */
+export type HikeToolProps = {
+  /** Active Destination Pack id for the running Hike. */
+  destinationId: string;
+  /** Name of the next Waypoint along the Trail, if any. */
+  nextWaypointName: string | null;
+  /** True while the hiker is off the Trail (Deviation). */
+  inDeviation: boolean;
+  /** Expand the host sheet to full height (e.g. when the hiker focuses an input). */
+  onExpand: () => void;
+  /** Close the sheet and return to the map. */
+  onClose: () => void;
+};
+
+/**
+ * A tool a Feature Module contributes to the full-screen Hike mode dock (ADR 0001).
+ * Opens as a bottom sheet over the live map so the hiker never leaves the Trail.
+ */
+export type HikeTool = {
+  /** Stable id, e.g. 'ask' or 'guides'. */
+  id: string;
+  /** Short label under the dock icon, in both languages. */
+  label: Record<Language, string>;
+  /** MaterialCommunityIcons icon name. */
+  icon: ComponentProps<typeof MaterialCommunityIcons>['name'];
+  /** Lower numbers sit further left in the dock. */
+  order: number;
+  /** Filled olive tile in the dock for the main tool (Ask). */
+  primary?: boolean;
+  /** Content rendered inside the Hike mode ToolSheet. */
+  Sheet: ComponentType<HikeToolProps>;
+};
+
 /**
  * A self-contained feature (ADR 0001). Each lives in src/modules/<id>/, default-exports one
  * of these, and is listed with one line in src/modules/registry.ts. A module never edits the
@@ -97,4 +131,6 @@ export type FeatureModule = TabSlot & {
   sos?: SosAction;
   /** Tools the Assistant may call (ADR 0001). */
   tools?: readonly AssistantTool[];
+  /** Optional tool button + sheet this module contributes to full-screen Hike mode. */
+  hikeTool?: HikeTool;
 };

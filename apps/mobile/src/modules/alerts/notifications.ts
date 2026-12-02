@@ -6,6 +6,8 @@
 import * as Notifications from 'expo-notifications';
 import { Platform, Vibration } from 'react-native';
 
+import { groupNotificationId } from '../hike/deviation/notificationIds';
+
 export const GROUP_CHANNEL_ID = 'group-alerts';
 /** Four short pulses: unlike this hiker's own Deviation (three long ones). */
 export const GROUP_VIBRATION = [0, 350, 150, 350, 150, 350, 150, 350];
@@ -30,7 +32,6 @@ function ensureChannel(text: { channelName: string; channelDescription: string }
   return channelReady;
 }
 
-const notificationId = (memberId: string) => `tahak-group-${memberId}`;
 
 /** A member's Deviation or Flare started: vibrate and post (or replace) their notification. */
 export function postMemberAlert(
@@ -42,7 +43,7 @@ export function postMemberAlert(
     .then(() => ensureChannel(text))
     .then(() =>
       Notifications.scheduleNotificationAsync({
-        identifier: notificationId(memberId),
+        identifier: groupNotificationId(memberId),
         content: {
           title: text.title,
           body: text.body,
@@ -57,5 +58,5 @@ export function postMemberAlert(
 
 /** The member is fine again (or gone): remove their notification. */
 export function clearMemberAlert(memberId: string) {
-  posting = posting.then(() => Notifications.dismissNotificationAsync(notificationId(memberId))).catch(() => undefined);
+  posting = posting.then(() => Notifications.dismissNotificationAsync(groupNotificationId(memberId))).catch(() => undefined);
 }

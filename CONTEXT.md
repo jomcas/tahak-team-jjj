@@ -51,6 +51,10 @@ A Hike undertaken by one person with no connection to other hikers' devices. The
 A Hike in which several hikers' devices are linked so they can share positions and Alerts. The group exists only for that one Hike.
 _Avoid_: Team hike, party
 
+**Way down**:
+The Trail a hiker takes back from the top. By default the one they climbed; when another Trail of the Destination reaches the same top (a traverse, such as up Mt. Batulao's New Trail and down its Old Trail), the hiker can choose it, and the Hike follows that Trail from the top.
+_Avoid_: Descent route, exit trail, return path
+
 **Deviation**:
 The state of being off the active Trail beyond the allowed distance for longer than the allowed time.
 _Avoid_: Off-route, lost
@@ -58,6 +62,14 @@ _Avoid_: Off-route, lost
 **Flare**:
 A local distress signal made with the phone's light, screen, and sound to attract attention.
 _Avoid_: SOS button, beacon
+
+**Memory**:
+A photo or short video (up to 15 seconds) a hiker takes during a Hike, pinned to the spot on the Trail where it was taken. Kept only in the app's own storage on the phone, and shown again when the Hike is replayed.
+_Avoid_: Pin, photo marker, moment
+
+**Past hike**:
+A finished Hike saved on the phone with its route, stats and Memories, so it can be replayed later.
+_Avoid_: Activity, history entry, log
 
 **Alert**:
 A message pushed to the other members of a Group Hike, such as a Deviation or a Flare.
