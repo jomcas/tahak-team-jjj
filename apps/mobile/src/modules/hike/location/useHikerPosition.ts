@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 
 import { hikeStore } from '../hikeStore';
 import type { SimulatedWalk } from '../simulate/player';
+import { accuracyPrompt } from './accuracyPrompt';
 
 export type HikerPosition = {
   latitude: number;
@@ -108,12 +109,16 @@ export function useHikerPosition({ gps = true }: { gps?: boolean } = {}): {
       })
       .catch(() => {});
 
-    Location.watchPositionAsync(
-      { accuracy: Location.Accuracy.BestForNavigation, distanceInterval: 2, timeInterval: 1000 },
-      (location) => {
-        if (alive) setPosition(toPosition(location));
-      },
-    )
+    // Android's Location Accuracy dialog is asked once per app run, not on every watch.
+    accuracyPrompt
+      .watch(({ mayShowUserSettingsDialog }) =>
+        Location.watchPositionAsync(
+          { accuracy: Location.Accuracy.BestForNavigation, distanceInterval: 2, timeInterval: 1000, mayShowUserSettingsDialog },
+          (location) => {
+            if (alive) setPosition(toPosition(location));
+          },
+        ),
+      )
       .then((watch) => {
         if (alive) subscription.current = watch;
         else watch.remove();
