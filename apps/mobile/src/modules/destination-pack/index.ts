@@ -15,9 +15,12 @@
 //
 // Use with useSyncExternalStore(subscribe, () => getDownloadState(id)) in a screen.
 
+import { bundledDirectory } from './bundledDirectory';
 import type { FeatureModule } from '../types';
 import { createCatalog } from './catalog';
 import { createExpoPackFiles } from './expoFiles';
+import { destinationToMountain, fetchAllMountains } from './mountains';
+import { createMountainsCacheStore, withTrailPreviews } from './mountainsCacheStore';
 import { createPackStore, progressPercent, type PackStore } from './store';
 
 export type {
@@ -31,23 +34,55 @@ export type {
   Waypoint,
   WaypointType,
 } from './types';
+export type {
+  IslandGroup,
+  Mountain,
+  TrailPreview,
+  MountainLevel,
+  MountainStatus,
+  PublishedHikeFact,
+} from './mountainTypes';
 export type { PackStore };
-export { progressPercent };
+export type { WaterBadgeStrings, WaterCautionStrings, WaterWaypointBadges } from './display';
+export { extractWaterLocationHint, localizedPlaceName, waterWaypointBadges, waterWaypointCaution } from './display';
+export { destinationToMountain, progressPercent };
 
+const packFiles = createExpoPackFiles('destination-packs');
+const catalogConfig = {
+  url: process.env.EXPO_PUBLIC_SUPABASE_URL ?? '',
+  anonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
+};
+
+const catalog = createCatalog(catalogConfig);
 const store = createPackStore({
-  files: createExpoPackFiles('destination-packs'),
-  catalog: createCatalog({
-    url: process.env.EXPO_PUBLIC_SUPABASE_URL ?? '',
-    anonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
-  }),
+  files: packFiles,
+  catalog,
 });
+
+const mountainsCache = createMountainsCacheStore(packFiles);
 
 export const listCatalog: PackStore['listCatalog'] = store.listCatalog;
 export const listDownloaded: PackStore['listDownloaded'] = store.listDownloaded;
 export const getPack: PackStore['getPack'] = store.getPack;
+export const removePack = store.removePack;
 export const downloadPack: PackStore['downloadPack'] = store.downloadPack;
 export const getDownloadState: PackStore['getDownloadState'] = store.getDownloadState;
 export const subscribe: PackStore['subscribe'] = store.subscribe;
+export const listMountains = async () => {
+  const [mountains, trails, previous] = await Promise.all([
+    fetchAllMountains(catalogConfig),
+    catalog.listTrailPreviews().catch(() => []),
+    readCachedMountains(),
+  ]);
+  return withTrailPreviews(mountains, trails, previous);
+};
+export async function readCachedMountains() {
+  const cached = await mountainsCache.read().catch(() => null);
+  const bundled = bundledDirectory();
+  return cached?.length ? withTrailPreviews(cached, [], bundled) : bundled;
+}
+export const writeCachedMountains = (mountains: Parameters<typeof mountainsCache.write>[0]) =>
+  mountainsCache.write(mountains);
 
 // No screen of its own: Explore shows the packs, the Hike map and the Assistant read them.
 export default {

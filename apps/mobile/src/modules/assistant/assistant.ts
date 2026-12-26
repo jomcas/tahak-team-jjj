@@ -14,6 +14,8 @@ import { routeEmergency, toAssistantReply } from '../emergency';
 import { complete, loadModel } from './llm';
 import type { AssistantTool } from '../types';
 import { answerQuestion, type PipelineDeps, type Reply } from './pipeline';
+import { buildRefusalRecord } from './refusalLog';
+import { refusalLogStore } from './refusalLogStore';
 import { collectTools } from './tools';
 import { appIndex, type VectorIndex } from './vectorIndex';
 import { notePhotoCached } from './vision';
@@ -73,6 +75,8 @@ export type AnswerOptions = {
   index?: VectorIndex;
   threshold?: number;
   ignorePacks?: boolean;
+  /** The running Hike's Destination id when Ask is opened during a Hike (logged locally on refusal). */
+  activeDestinationId?: string | null;
 };
 
 // One question at a time: llama.rn contexts are not re-entrant.
@@ -94,7 +98,14 @@ export async function answer(question: string, options: AnswerOptions): Promise<
 
 async function runAnswer(
   question: string,
-  { language, onDisplay, index = appIndex, threshold = index.spec.threshold, ignorePacks: skipPacks = ignorePacks }: AnswerOptions,
+  {
+    language,
+    onDisplay,
+    index = appIndex,
+    threshold = index.spec.threshold,
+    ignorePacks: skipPacks = ignorePacks,
+    activeDestinationId = null,
+  }: AnswerOptions,
 ): Promise<Reply> {
   const started = Date.now();
   const reply = await answerQuestion(
@@ -114,14 +125,28 @@ async function runAnswer(
     },
     onDisplay,
   );
-  logReply(question, language, reply, Date.now() - started);
+  logReply(question, language, reply, Date.now() - started, activeDestinationId);
   return reply;
 }
 
-/** One line per answer under TAHAK_ASSISTANT: whether the model ran, the gate and the sources. */
-function logReply(question: string, language: Language, reply: Reply, ms: number) {
+/** One line per answer under TAHAK_ASSISTANT, plus local-only refusal diagnosis when refused. */
+function logReply(
+  question: string,
+  language: Language,
+  reply: Reply,
+  ms: number,
+  activeDestinationId: string | null,
+) {
   const generation = reply.kind === 'emergency' || reply.kind === 'tool' ? undefined : reply.generation;
   const gate = reply.kind === 'emergency' || reply.kind === 'tool' ? null : reply.gate;
+  const refusal =
+    reply.kind === 'off-topic'
+      ? buildRefusalRecord({ question, ui: language, reply, activeDestinationId, ms })
+      : null;
+  if (refusal) {
+    // Persisted locally on this device only (never transmitted over any network).
+    void refusalLogStore.record(refusal).catch(() => undefined);
+  }
   try {
     diagnostics.log(
       'TAHAK_ASSISTANT',
@@ -130,6 +155,11 @@ function logReply(question: string, language: Language, reply: Reply, ms: number
         question,
         ui: language,
         verdict: reply.kind === 'off-topic' ? `off-topic-${reply.reason}` : reply.kind === 'emergency' && reply.distress ? 'distress' : reply.kind,
+        refusal_cause: refusal?.cause ?? null,
+        active_destination: activeDestinationId,
+        hit_destinations: refusal?.hitDestinations ?? null,
+        top_hits: refusal?.topHits ?? null,
+        prompt_passages: refusal?.promptPassageIds ?? null,
         guide: reply.kind === 'emergency' ? (reply.guideId ?? null) : null,
         tool: reply.kind === 'tool' ? { id: reply.toolId, args: reply.args, data: reply.result.data ?? null } : null,
         best: gate ? Math.round(gate.best * 1000) / 1000 : null,

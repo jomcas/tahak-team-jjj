@@ -62,7 +62,13 @@ export function TrailsPanel({ pack, onSaved }: { pack: PackContent; onSaved: () 
 
 function TrailEditor({ pack, trail, onDone }: { pack: PackContent; trail: TrailRow | null; onDone: () => void }) {
   const isNew = trail === null;
-  const [form, setForm] = useState<TrailForm>({ id: trail?.id ?? '', name: trail?.name ?? '', name_fil: trail?.name_fil ?? '' });
+  const [form, setForm] = useState<TrailForm>({
+    id: trail?.id ?? '',
+    name: trail?.name ?? '',
+    name_fil: trail?.name_fil ?? '',
+    ascent_m: trail?.ascent_m == null ? '' : String(trail.ascent_m),
+    descent_minutes: trail?.descent_minutes == null ? '' : String(trail.descent_minutes),
+  });
   const [gpx, setGpx] = useState<ParsedGpx | null>(null);
   const [gpxFile, setGpxFile] = useState<string | null>(null);
   const [errors, setErrors] = useState<FieldErrors<TrailForm & { geometry: string }>>({});
@@ -157,6 +163,19 @@ function TrailEditor({ pack, trail, onDone }: { pack: PackContent; trail: TrailR
           <Field label="Id" error={errors.id}>
             <input value={form.id} onChange={set('id')} disabled={!isNew} />
           </Field>
+          <div className="row">
+            <Field label="Ascent (m, optional)" error={errors.ascent_m}>
+              <input value={form.ascent_m ?? ''} onChange={set('ascent_m')} inputMode="numeric" placeholder="450" />
+            </Field>
+            <Field label="Est. descent (min, optional)" error={errors.descent_minutes}>
+              <input
+                value={form.descent_minutes ?? ''}
+                onChange={set('descent_minutes')}
+                inputMode="numeric"
+                placeholder="135"
+              />
+            </Field>
+          </div>
           <p className="muted">Distance: {line ? formatDistance(line.distanceM) : '—'} (computed from the line)</p>
           {!isNew && gpx ? (
             <Notice tone="caution">

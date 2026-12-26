@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Destination, Trail, Waypoint } from '../src/modules/destination-pack/types.ts';
+import {
+  isServerOnlyError,
+  loadCatalogListing,
+  probeInternet,
+} from '../src/modules/explore/catalogStatus.ts';
 import { fill, formatBytes, formatDate, formatKm } from '../src/modules/explore/format.ts';
 import { destinationRows, waypointGroups } from '../src/modules/explore/rows.ts';
 
@@ -107,4 +112,88 @@ test('Waypoints are grouped by Trail, in the pack Trail order', () => {
       [null, ['x']],
     ],
   );
+});
+
+test('catalog status: online returns catalog and downloaded rows', async () => {
+  const result = await loadCatalogListing({
+    listCatalog: async () => [destination('ulap', 'Mt. Ulap')],
+    listDownloaded: async () => [destination('batulao', 'Mt. Batulao')],
+    isOnline: async () => {
+      throw new Error('probe should not run when catalog succeeds');
+    },
+  });
+  assert.equal(result.status, 'online');
+  assert.deepEqual(
+    result.rows.map((row) => [row.destination.id, row.downloaded]),
+    [
+      ['batulao', true],
+      ['ulap', false],
+    ],
+  );
+});
+
+test('catalog status: HTTP error from server is server_error without probing, and keeps saved Destinations', async () => {
+  const result = await loadCatalogListing({
+    listCatalog: async () => {
+      throw new Error('Supabase answered 503.');
+    },
+    listDownloaded: async () => [destination('batulao', 'Mt. Batulao')],
+    isOnline: async () => {
+      throw new Error('probe should not run on HTTP status error');
+    },
+  });
+  assert.equal(result.status, 'server_error');
+  assert.deepEqual(result.rows.map((row) => row.destination.id), ['batulao']);
+});
+
+test('catalog status: blocking only the server (internet reachable) reports server_error', async () => {
+  const result = await loadCatalogListing({
+    listCatalog: async () => {
+      throw new TypeError('Network request failed');
+    },
+    listDownloaded: async () => [destination('batulao', 'Mt. Batulao')],
+    isOnline: async () => true,
+  });
+  assert.equal(result.status, 'server_error');
+  assert.deepEqual(result.rows.map((row) => row.destination.id), ['batulao']);
+});
+
+test('catalog status: new install with unreachable server returns empty rows and server_error', async () => {
+  const result = await loadCatalogListing({
+    listCatalog: async () => {
+      throw new TypeError('Network request failed');
+    },
+    listDownloaded: async () => [],
+    isOnline: async () => true,
+  });
+  assert.equal(result.status, 'server_error');
+  assert.deepEqual(result.rows, []);
+});
+
+test('catalog status: airplane mode (no internet) reports offline and keeps saved Destinations', async () => {
+  const result = await loadCatalogListing({
+    listCatalog: async () => {
+      throw new TypeError('Network request failed');
+    },
+    listDownloaded: async () => [destination('batulao', 'Mt. Batulao')],
+    isOnline: async () => false,
+  });
+  assert.equal(result.status, 'offline');
+  assert.deepEqual(result.rows.map((row) => row.destination.id), ['batulao']);
+});
+
+test('isServerOnlyError classifies HTTP, config, and JSON errors separately from transport errors', () => {
+  assert.equal(isServerOnlyError(new Error('Supabase answered 500.')), true);
+  assert.equal(isServerOnlyError(new Error('Supabase is not configured.')), true);
+  assert.equal(isServerOnlyError(new SyntaxError('Unexpected token')), true);
+  assert.equal(isServerOnlyError(new TypeError('Network request failed')), false);
+});
+
+test('probeInternet reports true on HTTP response and false on network failure', async () => {
+  const ok = await probeInternet(async () => new Response(null, { status: 204 }));
+  assert.equal(ok, true);
+  const offline = await probeInternet(async () => {
+    throw new TypeError('Network request failed');
+  });
+  assert.equal(offline, false);
 });

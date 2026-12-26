@@ -45,7 +45,7 @@ export {
   type DeviationState,
 } from './deviation/detector';
 // The running Hike, so a Group Hike (#23, alerts module) dissolves when its Hike ends.
-export { hikeStore, type RunningHike } from './hikeStore';
+export { hikeStore, requestMap, type RunningHike } from './hikeStore';
 // The simulated walk player, for the simulated group member (#24, alerts module).
 export { createSimulatedWalk, type SimulatedWalk, type SimulationSnapshot } from './simulate/player';
 export {
@@ -81,3 +81,10 @@ export default {
   // The Assistant's "How far to the next campsite?" (issue #19): tools/distance.ts.
   tools: [distanceTool],
 } satisfies FeatureModule;
+
+export {useHikeHistory,deleteHike} from './memories/history';
+export {memoryBytes} from './memories/mediaStore';
+export {PastHikeRow} from './ui/PastHikesSheet';
+export type {SavedHike} from './memories/memory';
+export {runningCheckpointStore} from './runningCheckpointStore';
+export {MemoryCard} from './ui/MemoryCard';

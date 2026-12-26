@@ -2,6 +2,7 @@
 // Trail where they were taken, and the saved Hikes (with their recording and Memories) that
 // can be replayed later. Pure (no React Native runtime imports), tested under plain Node.
 
+import { isHikeEnding, type HikeEnding } from '../trail/ending.ts';
 import { distanceM as metresBetween, type LatLon } from '../trail/geometry.ts';
 import type { HikeRecording, TrackPoint } from '../trail/recording.ts';
 
@@ -59,6 +60,15 @@ export type SavedHike = {
   trailId: string;
   trailName: string;
   endedAtMs: number;
+  /** How the Hike ended; absent on Hikes saved before this field existed. */
+  ending?: HikeEnding;
+  /** Absent on legacy recordings, which cannot be verified. */
+  simulated?: boolean;
+  /** Preserve the eligibility inputs if interrupted between the history and lifetime award writes. */
+  effort?: import('../../stars').TrailEffort;
+  outboundM?: number;
+  returnedToStart?: boolean;
+  beforeDark?: boolean;
   recording: HikeRecording;
   memories: Memory[];
 };
@@ -229,21 +239,25 @@ export function parseHistory(json: string | null): SavedHike[] {
     if (!Array.isArray(parsed)) return [];
     return parsed
       .filter(isSavedHike)
-      .map((hike) => ({
-        ...hike,
-        memories: hike.memories.filter(isMemory).map((memory) => {
-          // Optional fields from older or hand-edited data are dropped if they are not usable.
-          const clean: Memory = { ...memory };
-          const caption = typeof memory.caption === 'string' ? cleanCaption(memory.caption) : undefined;
-          if (caption) clean.caption = caption;
-          else delete clean.caption;
-          if (memory.captionAt !== 'top' && memory.captionAt !== 'bottom') delete clean.captionAt;
-          if (typeof memory.elevationM !== 'number' || !Number.isFinite(memory.elevationM)) delete clean.elevationM;
-          if (typeof memory.placeName !== 'string' || !memory.placeName) delete clean.placeName;
-          if (typeof memory.trailName !== 'string' || !memory.trailName) delete clean.trailName;
-          return clean;
-        }),
-      }))
+      .map((hike) => {
+        const cleanHike: SavedHike = {
+          ...hike,
+          memories: hike.memories.filter(isMemory).map((memory) => {
+            // Optional fields from older or hand-edited data are dropped if they are not usable.
+            const clean: Memory = { ...memory };
+            const caption = typeof memory.caption === 'string' ? cleanCaption(memory.caption) : undefined;
+            if (caption) clean.caption = caption;
+            else delete clean.caption;
+            if (!caption || (memory.captionAt !== 'top' && memory.captionAt !== 'bottom')) delete clean.captionAt;
+            if (typeof memory.elevationM !== 'number' || !Number.isFinite(memory.elevationM)) delete clean.elevationM;
+            if (typeof memory.placeName !== 'string' || !memory.placeName) delete clean.placeName;
+            if (typeof memory.trailName !== 'string' || !memory.trailName) delete clean.trailName;
+            return clean;
+          }),
+        };
+        if (!isHikeEnding(cleanHike.ending)) delete cleanHike.ending;
+        return cleanHike;
+      })
       .sort((a, b) => b.endedAtMs - a.endedAtMs);
   } catch {
     return [];

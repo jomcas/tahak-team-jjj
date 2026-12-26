@@ -18,6 +18,13 @@ const SAME_IN_BOTH = new Set([
   'Filipino',
   // Units and hiking loanwords that Filipino hikers use as is.
   '{km} km',
+  'km',
+  'MB',
+  'GPS',
+  '↑ {m} m',
+  // The local award keeps its product name across languages.
+  'Tahak Stars',
+  '+{n} Tahak Stars',
   '{elevation} m',
   '{region} · {elevation} m',
   '{distance} · {eta}',

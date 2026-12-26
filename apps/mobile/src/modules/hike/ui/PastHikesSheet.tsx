@@ -75,14 +75,18 @@ export function PastHikesSheet({
   );
 }
 
-function PastHikeRow({
+export function PastHikeRow({
+  badges,
+  detailsLabel,
   hike,
   onReplay,
   onDelete,
 }: {
+  badges?: import('react').ReactNode;
+  detailsLabel?: string;
   hike: SavedHike;
   onReplay: (hike: SavedHike) => void;
-  onDelete: (hike: SavedHike) => void;
+  onDelete?: (hike: SavedHike) => void;
 }) {
   const s = useStrings(strings);
   const { colors } = useTheme();
@@ -98,7 +102,7 @@ function PastHikeRow({
     <View style={[styles.row, { borderColor: colors.line }]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={fill(s.pastHikeReplay, { trail: hike.trailName })}
+        accessibilityLabel={detailsLabel ?? fill(s.pastHikeReplay, { trail: hike.trailName })}
         onPress={() => onReplay(hike)}
         style={({ pressed }) => [styles.rowMain, { opacity: pressed ? 0.8 : 1 }]}
       >
@@ -134,18 +138,25 @@ function PastHikeRow({
               </View>
             ) : null}
           </View>
+          {badges}
         </View>
-        <MaterialCommunityIcons name="play-circle-outline" size={28} color={colors.primary} />
+        <MaterialCommunityIcons
+          name={detailsLabel ? 'chevron-right' : 'play-circle-outline'}
+          size={28}
+          color={colors.primary}
+        />
       </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={s.pastHikeDelete}
-        onPress={() => onDelete(hike)}
-        hitSlop={6}
-        style={({ pressed }) => [styles.delete, { opacity: pressed ? 0.6 : 1 }]}
-      >
-        <MaterialCommunityIcons name="trash-can-outline" size={22} color={colors.muted} />
-      </Pressable>
+      {onDelete ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={s.pastHikeDelete}
+          onPress={() => onDelete(hike)}
+          hitSlop={6}
+          style={({ pressed }) => [styles.delete, { opacity: pressed ? 0.6 : 1 }]}
+        >
+          <MaterialCommunityIcons name="trash-can-outline" size={22} color={colors.muted} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }

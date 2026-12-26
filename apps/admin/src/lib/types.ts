@@ -52,6 +52,8 @@ export type TrailRow = {
   name: string;
   name_fil: string | null;
   distance_m: number;
+  ascent_m?: number | null;
+  descent_minutes?: number | null;
   geometry: LineString;
   updated_at?: string;
 };
@@ -89,4 +91,46 @@ export type PackContent = {
   trails: TrailRow[];
   waypoints: WaypointRow[];
   passages: PassageRow[];
+};
+
+export const MOUNTAIN_LEVELS = ['trail', 'facts', 'listed'] as const;
+export type MountainLevel = (typeof MOUNTAIN_LEVELS)[number];
+
+export const MOUNTAIN_STATUSES = ['not_confirmed', 'closed', 'unclear'] as const;
+export type MountainStatus = (typeof MOUNTAIN_STATUSES)[number];
+
+export const ISLAND_GROUPS = ['Luzon', 'Visayas', 'Mindanao'] as const;
+export type IslandGroup = (typeof ISLAND_GROUPS)[number];
+
+export type PublishedHikeFact = {
+  title: string;
+  url: string;
+  date?: string | null;
+  hours_to_summit?: string | null;
+  days?: string | null;
+  difficulty_of_9?: number | null;
+  jump_off_text?: string | null;
+};
+
+/** One row in public.mountains (the searchable 2,882-mountain Philippine directory). */
+export type MountainRow = {
+  id: string;
+  name: string;
+  alt_names: string[];
+  latitude: number | null;
+  longitude: number | null;
+  elevation_m: number | null;
+  municipality: string | null;
+  province: string | null;
+  region: string | null;
+  island_group: IslandGroup | null;
+  level: MountainLevel;
+  destination_id: string | null;
+  status: MountainStatus;
+  status_note: string | null;
+  status_source: string | null;
+  status_as_of: string | null;
+  published: PublishedHikeFact[];
+  sources: string[];
+  updated_at?: string;
 };

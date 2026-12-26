@@ -191,7 +191,7 @@ export function MemoryReview({
         time={time}
         style={[
           styles.stamp,
-          captionAt === 'bottom'
+          captionAt === 'bottom' || keyboardHeight > 0
             ? { top: insets.top + 14, right: 112 }
             : { bottom: bottomHeight + keyboardHeight + 12, right: 16 },
         ]}

@@ -13,7 +13,7 @@ import type { TabId } from '../modules';
 import { tabDefinition } from './tabs';
 
 /**
- * Screen title on the left; settings and the SOS control at the top right on every screen.
+ * Screen title on the left and SOS at top right. Preferences live in Profile.
  * Floating (the Hike tab's map): no title or background, the two controls on their own opaque
  * pills over the map, so the map reaches the top of the screen. In full-screen Hike mode,
  * Settings moves into the More sheet so only SOS stays at the top right.
@@ -44,7 +44,7 @@ export function Header({ tab, floating = false }: { tab: TabId; floating?: boole
           {title}
         </Text>
       )}
-      {immersive ? null : (
+      {!floating || immersive ? null : (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={s.settingsButton}

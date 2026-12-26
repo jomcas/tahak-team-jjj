@@ -3,6 +3,7 @@ import { useIsFocused } from '@react-navigation/native';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 
+import { TahakIcon } from '../theme/TahakIcon';
 import shellStrings from '../i18n/shell.strings';
 import { sosAction } from '../modules';
 import { useStrings, useTheme } from '../settings/preferences';
@@ -46,7 +47,11 @@ export function SosControl() {
           { backgroundColor: fill, borderColor: border, opacity: pressed ? 0.7 : 1 },
         ]}
       >
-        <MaterialCommunityIcons name={active ? 'alert-octagon' : 'alert-octagon-outline'} size={20} color={ink} />
+        {active ? (
+          <MaterialCommunityIcons name="alert-octagon" size={20} color={ink} />
+        ) : (
+          <TahakIcon name="sos" size={20} color={ink} />
+        )}
         <Text style={[textStyles.signal, styles.label, { color: ink }]}>{s.sosLabel}</Text>
       </Pressable>
       {SosScreen ? <SosScreen visible={open} onClose={() => setOpen(false)} /> : null}

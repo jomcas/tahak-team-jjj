@@ -17,7 +17,7 @@ import {
   SIMULATED_MEMBER_ID,
   simulatedPeerTransport,
 } from '../src/modules/alerts/alertsStore.ts';
-import { decodeJoinCode } from '../src/modules/alerts/groupMessage.ts';
+import { decodeJoinCode, MAX_MEMBERS } from '../src/modules/alerts/groupMessage.ts';
 import {
   cleanMemberName,
   createGroupSession,
@@ -34,7 +34,6 @@ import { createLoopbackPair, GroupTransport, type AlertTransport } from '../src/
 import type { Alert, MemberPosition } from '../src/modules/alerts/types.ts';
 import hikeStrings from '../src/modules/hike/strings.ts';
 import alertStrings from '../src/modules/alerts/strings.ts';
-import { MAX_MEMBERS } from '../src/modules/alerts/groupMessage.ts';
 import { FakeAir, type FakeLink } from './fixtures/fakeNearby.ts';
 
 const require = createRequire(import.meta.url);

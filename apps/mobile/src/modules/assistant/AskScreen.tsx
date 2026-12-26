@@ -51,7 +51,7 @@ export function AskScreen() {
 }
 
 /** Compact Assistant chat embedded in Hike mode's bottom sheet over the live map. */
-export function HikeAskSheet({ nextWaypointName, inDeviation, onExpand }: HikeToolProps) {
+export function HikeAskSheet({ destinationId, nextWaypointName, inDeviation, onExpand }: HikeToolProps) {
   const s = useStrings(strings);
   const suggestions = inDeviation
     ? [s.hikeSuggestBackToTrail, s.hikeSuggestLost, s.exampleWater]
@@ -64,6 +64,7 @@ export function HikeAskSheet({ nextWaypointName, inDeviation, onExpand }: HikeTo
   return (
     <AskChat
       compact
+      destinationId={destinationId}
       suggestions={suggestions}
       scopeNote={s.hikeScopeNote}
       onFocusInput={onExpand}
@@ -74,11 +75,13 @@ export function HikeAskSheet({ nextWaypointName, inDeviation, onExpand }: HikeTo
 /** Reusable on-device Assistant chat shared by the Ask tab and Hike mode's Ask sheet. */
 export function AskChat({
   compact = false,
+  destinationId = null,
   suggestions,
   scopeNote,
   onFocusInput,
 }: {
   compact?: boolean;
+  destinationId?: string | null;
   suggestions?: readonly string[];
   scopeNote?: string;
   onFocusInput?: () => void;
@@ -158,7 +161,7 @@ export function AskChat({
       const onDisplay = (shown: string) => update(answerId, { text: shown });
       const reply = attached
         ? await answerPhoto(q || s.photoDefaultQuestion, attached.uri, { language, onDisplay, size: attached })
-        : await answer(q, { language, onDisplay });
+        : await answer(q, { language, onDisplay, activeDestinationId: destinationId });
       update(answerId, { reply, text: reply.kind === 'answer' || reply.kind === 'photo-answer' ? reply.text : '' });
       // The source chips arrive with the final reply; bring them into view.
       setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 150);

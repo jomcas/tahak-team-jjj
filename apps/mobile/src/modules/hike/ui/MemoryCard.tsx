@@ -216,7 +216,7 @@ export function MemoryCard({
         ) : null}
         {editing !== null || memory.caption ? (
           <Animated.View
-            pointerEvents={peeking ? 'none' : 'box-none'}
+            pointerEvents={editing === null ? 'none' : 'box-none'}
             onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)}
             style={[
               styles.captionBar,

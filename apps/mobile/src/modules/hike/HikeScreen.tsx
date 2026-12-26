@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   BackHandler,
   Platform,
   StyleSheet,
@@ -44,18 +45,34 @@ import {
   type AlertPosition,
 } from '../alerts';
 import alertStrings from '../alerts/strings';
-import type { DestinationPack, Trail, Waypoint } from '../destination-pack';
+import { getPack, type DestinationPack, type Trail, type Waypoint } from '../destination-pack';
 import { openGuide, setGuideOpenHandler } from '../guides';
 import {
   isDeviation,
 } from './deviation/detector';
 import { useDeviationAlerts } from './deviation/useDeviationAlerts';
 import { processDeviationSample, startDeviationProcessing, type DeviationProcessing } from './deviation/processing';
-import { chooseDescent, clearPendingSimulation, endHike, hikeStore, startHike, type RunningHike } from './hikeStore';
+import {
+  requestMap,
+  chooseDescent,
+  clearPendingSimulation,
+  endHike,
+  hikeStore,
+  resumeHike,
+  startHike,
+  type RestoredHikeState,
+  type RunningHike,
+} from './hikeStore';
+import {
+  CHECKPOINT_INTERVAL_MS,
+  checkpointToSavedHike,
+  type RunningHikeCheckpoint,
+} from './runningCheckpoint';
+import { runningCheckpointStore } from './runningCheckpointStore';
 import { backgroundSnapshot, backgroundState, hikeLocationLifecycle } from './location/backgroundTask';
 import { useHikerPosition, type HikerPosition } from './location/useHikerPosition';
 import { HikeMap, type HikeMapHandle } from './map/HikeMap';
-import { peekPendingReplay, requestReplay, saveHike, updateSavedMemory } from './memories/history';
+import { peekPendingReplay, requestReplay, saveHike, updateSavedMemory, useHikeHistory } from './memories/history';
 import {
   addLiveMemory,
   getLiveMemories,
@@ -66,6 +83,7 @@ import {
 import { deleteMemoryMedia, storeMemoryMedia } from './memories/mediaStore';
 import {
   hikeKey,
+  MAX_SAVED_HIKES,
   memoryId,
   nearestPlaceName,
   patchMemory,
@@ -88,7 +106,9 @@ import {
   type HikeView,
   type PlacedWaypoint,
 } from './trail/progress';
+import { describeEnding, type HikeEnding } from './trail/ending';
 import { findSummitWaypoint, hasReachedSummit } from './trail/milestones';
+import { confirmPreHikeNotice } from './trail/trailNotice';
 import {
   formatClock,
   getMovingSeconds,
@@ -117,6 +137,7 @@ import { MilestoneEffects, type MilestonePayload } from './ui/MilestoneEffects';
 import { MoreSheet } from './ui/MoreSheet';
 import { NextWaypointBanner } from './ui/NextWaypointBanner';
 import { PastHikesSheet } from './ui/PastHikesSheet';
+import { RecoverHikeCard } from './ui/RecoverHikeCard';
 import { SimulationBar } from './ui/SimulationBar';
 import { ToolSheet } from './ui/ToolSheet';
 import { publishLiveHike } from './tools/liveHike';
@@ -174,6 +195,7 @@ function useHikeTracking(
   position: HikerPosition | null,
   taskProcessing: DeviationProcessing | null,
   taskOwned: boolean,
+  restored: RestoredHikeState | undefined,
 ) {
   type Tracked = {
     hikeId: number;
@@ -192,8 +214,8 @@ function useHikeTracking(
   if (hikeId !== null && startedAt !== null && entry) {
     const same = state !== null && state.hikeId === hikeId;
     if (!same) {
-      const tracker = startTracker();
-      const baseRecording = startRecording(startedAt);
+      const tracker = restored?.tracker ?? startTracker();
+      const baseRecording = restored?.recording ?? startRecording(startedAt);
       if (position) {
         const result = trackPosition(tracker, entry.line, entry.placed, position);
         const processing = taskOwned
@@ -310,7 +332,8 @@ function useHikeTracking(
   const offTrailM = processing?.toTrail?.offTrailM ?? null;
   return {
     view: current?.view ?? null,
-    recording: current?.recording ?? (startedAt !== null ? startRecording(startedAt) : null),
+    tracker: current?.tracker ?? restored?.tracker ?? startTracker(),
+    recording: current?.recording ?? restored?.recording ?? (startedAt !== null ? startRecording(startedAt) : null),
     deviation,
     offTrailM,
     dismiss,
@@ -330,14 +353,14 @@ function DestinationMap({
 }) {
   const s = useStrings(strings);
   const focused = useIsFocused();
-  const { hike: anyHike, pendingSimulation } = useSyncExternalStore(hikeStore.subscribe, hikeStore.getSnapshot);
+  const { hike: anyHike, pendingMap, pendingSimulation } = useSyncExternalStore(hikeStore.subscribe, hikeStore.getSnapshot);
   const entries = useMemo(() => trailEntries(pack), [pack]);
   const hike: RunningHike | null =
     anyHike && anyHike.destinationId === pack.destination.id && entries.has(anyHike.trailId) ? anyHike : null;
   // The Trail climbed, and the one being followed now: the chosen way down once at the top.
   const climbedEntry = hike ? (entries.get(hike.trailId) ?? null) : null;
   const [toppedHikeId, setToppedHikeId] = useState<number | null>(null);
-  const reachedTop = hike !== null && toppedHikeId === hike.id;
+  const reachedTop = hike !== null && (toppedHikeId === hike.id || hike.restored?.reachedTop === true);
   const routeTrailId = hike ? activeTrailId(hike.trailId, hike.descentTrailId, reachedTop) : null;
   const entry = routeTrailId ? (entries.get(routeTrailId) ?? climbedEntry) : null;
   // Other Trails that share the climbed Trail's top: the ways down to choose from.
@@ -369,13 +392,14 @@ function DestinationMap({
         : foregroundPosition,
     [taskOwned, taskPosition, foregroundPosition],
   );
-  const { view, recording, deviation, offTrailM, dismiss, togglePause } = useHikeTracking(
+  const { view, tracker, recording, deviation, offTrailM, dismiss, togglePause } = useHikeTracking(
     hike?.id ?? null,
     hike?.startedAt ?? null,
     entry,
     position,
     matchingTask?.deviation ?? null,
     taskOwned,
+    hike?.restored,
   );
   useDeviationAlerts(hike?.id ?? null, deviation, taskOwned);
   // Group Hike Alerts (#24): this phone's own Alerts out, other members' Alerts in.
@@ -449,6 +473,7 @@ function DestinationMap({
     id: string;
     trailId: string;
     trailName: string;
+    ending?: HikeEnding;
     recording: HikeRecording;
     endedAtMs: number;
     memories: Memory[];
@@ -460,15 +485,32 @@ function DestinationMap({
           id: pending.id,
           trailId: pending.trailId,
           trailName: pending.trailName,
+          ending: pending.ending,
           recording: pending.recording,
           endedAtMs: pending.endedAtMs,
           memories: pending.memories,
         }
       : null;
   });
+  const { pendingReplayId, hikes: savedHikes } = useHikeHistory();
+  const pendingReplay =
+    !anyHike && pendingReplayId
+      ? (savedHikes.find((saved) => saved.id === pendingReplayId && saved.destinationId === pack.destination.id) ?? null)
+      : null;
+  if (pendingReplay && summary?.id !== pendingReplay.id) {
+    setSummary({
+      id: pendingReplay.id,
+      trailId: pendingReplay.trailId,
+      trailName: pendingReplay.trailName,
+      ending: pendingReplay.ending,
+      recording: pendingReplay.recording,
+      endedAtMs: pendingReplay.endedAtMs,
+      memories: pendingReplay.memories,
+    });
+  }
   useEffect(() => {
-    if (peekPendingReplay(pack.destination.id)) requestReplay(null);
-  }, [pack.destination.id]);
+    if (pendingReplay) requestReplay(null);
+  }, [pendingReplay]);
   // Memories (#memories): the running Hike's photos and videos, the camera, the one opened
   // from its pin, and the one a replay or the strip is showing (its pin grows).
   const liveKey = hike ? hikeKey(hike.startedAt) : null;
@@ -651,12 +693,13 @@ function DestinationMap({
   }
 
   // Trigger "Good luck" when a new Hike starts, and "Summit reached" once the hiker tops out.
+  // A Hike restored from a checkpoint skips the start card so resuming doesn't replay it.
   if (hike && entry) {
     if (milestoneState.hikeId !== hike.id) {
       setMilestoneState({
         hikeId: hike.id,
-        summitShown: false,
-        active: { kind: 'start', trailName: entry.trail.name },
+        summitShown: hike.restored?.reachedTop === true,
+        active: hike.restored ? null : { kind: 'start', trailName: entry.trail.name },
       });
     } else if (
       !milestoneState.summitShown &&
@@ -941,24 +984,96 @@ function DestinationMap({
     return true;
   }, [sa.groupErrorPermission, sa.groupErrorUnavailable, sa.groupTitle]);
 
+  // Pre-Hike coverage notice (e.g. Mt. Ulap's mapped Trail ends at the summit).
+  const confirmTrailNotice = useCallback(
+    (trailId: string | null) =>
+      confirmPreHikeNotice(
+        pack.destination.id,
+        trailId,
+        () =>
+          new Promise<boolean>((resolve) => {
+            Alert.alert(
+              s.ulapNoticeTitle,
+              s.ulapNoticeBody,
+              [
+                { text: s.pastHikeCancel, style: 'cancel', onPress: () => resolve(false) },
+                { text: s.ulapNoticeStart, onPress: () => resolve(true) },
+              ],
+              { cancelable: true, onDismiss: () => resolve(false) },
+            );
+
+          }),
+      ),
+    [pack.destination.id, s.ulapNoticeTitle, s.ulapNoticeBody, s.pastHikeCancel, s.ulapNoticeStart],
+  );
+
+  const [appliedMap, setAppliedMap] = useState<typeof pendingMap>(null);
+  if (
+    focused &&
+    !anyHike &&
+    pendingMap &&
+    pendingMap !== appliedMap &&
+    pendingMap.destinationId === pack.destination.id
+  ) {
+    setAppliedMap(pendingMap);
+    setSummary(null);
+    setSelectedTrailId(pendingMap.trailId);
+  }
+
+  // Consume once, only after the requested map is in front. Keep all ordinary start notices.
+  useEffect(() => {
+    if (
+      !focused ||
+      anyHike ||
+      !pendingMap ||
+      pendingMap.destinationId !== pack.destination.id ||
+      hikeStore.getSnapshot().pendingMap !== pendingMap
+    )
+      return;
+    onChooseDestination(pendingMap.destinationId);
+    requestMap(null);
+    if (pendingMap.replayId) {
+      requestReplay(pendingMap.replayId);
+      return;
+    }
+
+    if (pendingMap.start && entries.has(pendingMap.trailId)) {
+      void confirmTrailNotice(pendingMap.trailId).then((proceed) => {
+        if (proceed && !hikeStore.getSnapshot().hike) void start(pendingMap.trailId, { simulated: simulate });
+      });
+    }
+  }, [
+    focused,
+    anyHike,
+    pendingMap,
+    pack.destination.id,
+    entries,
+    confirmTrailNotice,
+    start,
+    simulate,
+    onChooseDestination,
+  ]);
+
   const startGroup = useCallback(async () => {
+    if (!(await confirmTrailNotice(selectedTrailId))) return;
     if (!(await groupReady())) return;
     const asked = start(selectedTrailId, { simulated: simulate });
     const id = hikeStore.getSnapshot().hike?.id;
     await asked;
     if (id != null && hikeStore.getSnapshot().hike?.id === id) void groupSession.lead(id, memberName);
-  }, [groupReady, start, selectedTrailId, simulate, memberName]);
+  }, [confirmTrailNotice, groupReady, start, selectedTrailId, simulate, memberName]);
 
   const joinScanned = useCallback(
     async (qr: string) => {
       setScanning(false);
+      if (!(await confirmTrailNotice(selectedTrailId))) return;
       if (!(await groupReady())) return;
       const asked = start(selectedTrailId, { simulated: simulate });
       const id = hikeStore.getSnapshot().hike?.id;
       await asked;
       if (id != null && hikeStore.getSnapshot().hike?.id === id) void groupSession.join(id, memberName, qr);
     },
-    [groupReady, start, selectedTrailId, simulate, memberName],
+    [confirmTrailNotice, groupReady, start, selectedTrailId, simulate, memberName],
   );
 
   const recenter = useCallback(async () => {
@@ -1019,6 +1134,92 @@ function DestinationMap({
     }
   }, [hike, recording?.pausedAtMs, togglePause]);
 
+  // Persist the running Hike at least every 30 s, at each Memory, on key state changes,
+  // and whenever the app leaves the foreground so an Android kill loses at most 30 s.
+  const checkpointDraft = useMemo<RunningHikeCheckpoint | null>(() => {
+    if (!hike || !entry || !recording) return null;
+    const routeName =
+      climbedEntry && climbedEntry.trail.id !== entry.trail.id
+        ? fill(s.routeUpDown, { up: climbedEntry.trail.name, down: entry.trail.name })
+        : entry.trail.name;
+    return {
+      version: 1,
+      destinationId: pack.destination.id,
+      destinationName: pack.destination.name,
+      trailId: hike.trailId,
+      trailName: routeName,
+      descentTrailId: hike.descentTrailId,
+      reachedTop,
+      simulated: hike.restored ? hike.restored.simulated : hike.simulation !== null,
+      startedAt: hike.startedAt,
+      savedAtMs: recording.lastSampleMs,
+      recording,
+      tracker,
+      memories: liveMemories,
+    };
+  }, [
+    hike,
+    entry,
+    climbedEntry,
+    recording,
+    tracker,
+    liveMemories,
+    pack.destination.id,
+    pack.destination.name,
+    reachedTop,
+    s.routeUpDown,
+  ]);
+  const checkpointRef = useRef<RunningHikeCheckpoint | null>(null);
+  useEffect(() => {
+    checkpointRef.current = checkpointDraft;
+  }, [checkpointDraft]);
+
+  const saveCheckpointNow = useCallback(() => {
+    const draft = checkpointRef.current;
+    if (!draft) return;
+    void runningCheckpointStore.save({ ...draft, savedAtMs: Date.now() }).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (hikeId === null) return;
+    const timer = setInterval(saveCheckpointNow, CHECKPOINT_INTERVAL_MS);
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active') saveCheckpointNow();
+    });
+    return () => {
+      clearInterval(timer);
+      appStateSub.remove();
+    };
+  }, [hikeId, saveCheckpointNow]);
+
+  // Save on start and immediately when a Memory is added or edited, or descent/top/pause changes.
+  // Periodic saves run every 30 s above so every GPS fix does not thrash AsyncStorage.
+  const pausedAtMs = recording?.pausedAtMs ?? null;
+  const descentTrailId = hike?.descentTrailId ?? null;
+  useEffect(() => {
+    if (hikeId === null) return;
+    saveCheckpointNow();
+  }, [hikeId, liveMemories, descentTrailId, reachedTop, pausedAtMs, saveCheckpointNow]);
+
+  const confirmDropOldest = useCallback(
+    (toDrop: SavedHike[]) =>
+      new Promise<boolean>((resolve) => {
+        Alert.alert(
+          s.historyLimitTitle,
+          fill(s.historyLimitBody, {
+            count: MAX_SAVED_HIKES,
+            oldest: toDrop[0]?.trailName ?? '',
+          }),
+          [
+            { text: s.historyKeepAll, style: 'cancel', onPress: () => resolve(false) },
+            { text: s.historyRemoveOldest, style: 'destructive', onPress: () => resolve(true) },
+          ],
+          { cancelable: true, onDismiss: () => resolve(false) },
+        );
+      }),
+    [s.historyLimitTitle, s.historyLimitBody, s.historyKeepAll, s.historyRemoveOldest],
+  );
+
   const finishHike = useCallback(() => {
     if (hike && entry && recording) {
       const endedAtMs = Date.now();
@@ -1027,41 +1228,69 @@ function DestinationMap({
         climbedEntry && climbedEntry.trail.id !== entry.trail.id
           ? fill(s.routeUpDown, { up: climbedEntry.trail.name, down: entry.trail.name })
           : entry.trail.name;
+      const details = describeEnding({
+        recording,
+        climbedTrail: (climbedEntry ?? entry).line,
+        climbedPlaced: (climbedEntry ?? entry).placed,
+        descentTrail: entry.line,
+        reachedTop,
+      });
+      const { ending } = details;
       const key = hikeKey(hike.startedAt);
       const memories = takeLiveMemories(key);
-      setSummary({ id: key, trailId: hike.trailId, trailName: routeName, recording, endedAtMs, memories });
+      setSummary({ id: key, trailId: hike.trailId, trailName: routeName, ending, recording, endedAtMs, memories });
       // Kept in Past hikes when there is something to look back on.
       if (recording.track.length >= 2 || memories.length > 0) {
         const saved: SavedHike = {
           id: key,
           destinationId: pack.destination.id,
           destinationName: pack.destination.name,
+          simulated: hike.restored ? hike.restored.simulated : hike.simulation !== null,
           trailId: hike.trailId,
           trailName: routeName,
           endedAtMs,
+          ...details,
           recording,
           memories,
         };
-        void saveHike(saved);
+        void saveHike(saved, { confirmDropOldest }).catch(() => {
+          Alert.alert(s.pastHikes, s.historySaveFailed);
+        });
       }
       setMilestoneState({
         hikeId: null,
         summitShown: false,
-        active: {
-          kind: 'complete',
-          trailName: routeName,
-          distanceM: recording.distanceM,
-          steps: recording.steps,
-          elevationGainM: recording.elevationGainM,
-          movingS: getMovingSeconds(recording, endedAtMs),
-        },
+        active:
+          ending === 'ended_partway'
+            ? null
+            : {
+                kind: 'complete',
+                ending,
+                trailName: routeName,
+                distanceM: recording.distanceM,
+                steps: recording.steps,
+                elevationGainM: recording.elevationGainM,
+                movingS: getMovingSeconds(recording, endedAtMs),
+              },
       });
     }
     setCameraOpen(false);
     setOpenedMemory(null);
     void dismissProgressNotifications();
     endHike();
-  }, [hike, entry, climbedEntry, recording, pack.destination.id, pack.destination.name, s.routeUpDown]);
+  }, [
+    hike,
+    entry,
+    climbedEntry,
+    recording,
+    reachedTop,
+    pack.destination.id,
+    pack.destination.name,
+    s.routeUpDown,
+    s.pastHikes,
+    s.historySaveFailed,
+    confirmDropOldest,
+  ]);
 
   // Where the hiker is now, for the camera's stamp and caption ideas (read at the shutter).
   const captureContext = useMemo<CaptureContext | null>(() => {
@@ -1152,6 +1381,7 @@ function DestinationMap({
         id: saved.id,
         trailId: saved.trailId,
         trailName: saved.trailName,
+        ending: saved.ending,
         recording: saved.recording,
         endedAtMs: saved.endedAtMs,
         memories: saved.memories,
@@ -1417,6 +1647,8 @@ function DestinationMap({
           trailName={summary.trailName}
           recording={summary.recording}
           endedAtMs={summary.endedAtMs}
+          hikeId={summary.id}
+          ending={summary.ending}
           memories={summary.memories}
           topClearance={topInset}
           hold={activeMilestone !== null}
@@ -1449,8 +1681,11 @@ function DestinationMap({
             onSelect={setSelectedTrailId}
             simulation={simulate}
             onStart={() => {
-              setSummary(null);
-              void start(selectedTrailId, { simulated: simulate });
+              void confirmTrailNotice(selectedTrailId).then((proceed) => {
+                if (!proceed) return;
+                setSummary(null);
+                void start(selectedTrailId, { simulated: simulate });
+              });
             }}
             mode={mode}
             onModeChange={setMode}
@@ -1523,6 +1758,90 @@ export function HikeScreen() {
   const s = useStrings(strings);
   const { colors } = useTheme();
   const latest = useLatestPack();
+  const { hike: anyHike } = useSyncExternalStore(hikeStore.subscribe, hikeStore.getSnapshot);
+  const [recovered, setRecovered] = useState<RunningHikeCheckpoint | null>(null);
+
+  useEffect(() => {
+    if (anyHike !== null) return;
+    let alive = true;
+    void runningCheckpointStore.load().then((checkpoint) => {
+      if (alive && hikeStore.getSnapshot().hike === null) {
+        setRecovered(checkpoint);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [anyHike]);
+
+  const canContinueRecovered =
+    recovered !== null &&
+    latest.status === 'ready' &&
+    latest.choices.some((choice) => choice.id === recovered.destinationId);
+
+  const continueRecovered = useCallback(async () => {
+    if (!recovered) return;
+    const pack = await getPack(recovered.destinationId).catch(() => null);
+    const trail = pack?.trails.find((t) => t.id === recovered.trailId);
+    const line = trail ? prepareTrail(trail.geometry?.coordinates ?? []) : null;
+    if (!pack || !line) return;
+    const fraction =
+      recovered.simulated && line.lengthM > 0
+        ? Math.max(0, Math.min(0.95, (recovered.tracker.lastAlongM ?? 0) / line.lengthM))
+        : undefined;
+    if (latest.status === 'ready') latest.choose(recovered.destinationId);
+    resumeHike({ checkpoint: recovered, trail: line, startFraction: fraction });
+    setRecovered(null);
+  }, [recovered, latest]);
+
+  const endAndSaveRecovered = useCallback(async () => {
+    if (!recovered) return;
+    let details: ReturnType<typeof describeEnding> | undefined;
+    const pack = await getPack(recovered.destinationId).catch(() => null);
+    if (pack) {
+      const entries = trailEntries(pack);
+      const climbed = entries.get(recovered.trailId);
+      const descent = recovered.descentTrailId ? entries.get(recovered.descentTrailId) : climbed;
+      if (climbed) {
+        details = describeEnding({
+          recording: recovered.recording,
+          climbedTrail: climbed.line,
+          climbedPlaced: climbed.placed,
+          descentTrail: descent?.line ?? climbed.line,
+          reachedTop: recovered.reachedTop,
+        });
+      }
+    }
+    const saved = { ...checkpointToSavedHike(recovered, Date.now()), ...details };
+    try {
+      await saveHike(saved, {
+        confirmDropOldest: (toDrop) =>
+          new Promise<boolean>((resolve) => {
+            Alert.alert(
+              s.historyLimitTitle,
+              fill(s.historyLimitBody, {
+                count: MAX_SAVED_HIKES,
+                oldest: toDrop[0]?.trailName ?? '',
+              }),
+              [
+                { text: s.historyKeepAll, style: 'cancel', onPress: () => resolve(false) },
+                { text: s.historyRemoveOldest, style: 'destructive', onPress: () => resolve(true) },
+              ],
+              { cancelable: true, onDismiss: () => resolve(false) },
+            );
+          }),
+      });
+    } catch {
+      Alert.alert(s.pastHikes, s.historySaveFailed);
+      return;
+    }
+    await runningCheckpointStore.clear();
+    setRecovered(null);
+    if (latest.status === 'ready' && latest.choices.some((choice) => choice.id === saved.destinationId)) {
+      requestReplay(saved.id);
+      latest.choose(saved.destinationId);
+    }
+  }, [recovered, latest, s]);
 
   if (latest.status === 'loading') {
     return (
@@ -1533,16 +1852,38 @@ export function HikeScreen() {
     );
   }
   if (latest.status === 'none') {
-    return <EmptyState icon="map-outline" title={s.emptyTitle} body={s.emptyBody} />;
+    return (
+      <View style={styles.fill}>
+        <EmptyState icon="map-outline" title={s.emptyTitle} body={s.emptyBody} />
+        {recovered && anyHike === null ? (
+          <RecoverHikeCard
+            checkpoint={recovered}
+            canContinue={false}
+            onContinue={() => void continueRecovered()}
+            onEndAndSave={() => void endAndSaveRecovered()}
+          />
+        ) : null}
+      </View>
+    );
   }
   // Keyed by Destination, so switching remounts the map and refits it to the new Destination.
   return (
-    <DestinationMap
-      key={latest.pack.destination.id}
-      pack={latest.pack}
-      choices={latest.choices}
-      onChooseDestination={latest.choose}
-    />
+    <View style={styles.fill}>
+      <DestinationMap
+        key={latest.pack.destination.id}
+        pack={latest.pack}
+        choices={latest.choices}
+        onChooseDestination={latest.choose}
+      />
+      {recovered && anyHike === null ? (
+        <RecoverHikeCard
+          checkpoint={recovered}
+          canContinue={canContinueRecovered}
+          onContinue={() => void continueRecovered()}
+          onEndAndSave={() => void endAndSaveRecovered()}
+        />
+      ) : null}
+    </View>
   );
 }
 

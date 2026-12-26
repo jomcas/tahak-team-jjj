@@ -2,10 +2,11 @@
 // elevation. Used to add a Destination and to edit one.
 
 import { useState, type FormEvent } from 'react';
-import { createDestination, updateDestination } from '../lib/api';
-import type { DestinationRow, LngLat } from '../lib/types';
+import { createDestination, linkMountainToDestination, updateDestination } from '../lib/api';
+import type { DestinationRow, LngLat, MountainRow } from '../lib/types';
 import {
   destinationForm,
+  destinationFormFromMountain,
   slugify,
   validateDestination,
   type DestinationForm,
@@ -121,8 +122,18 @@ export function DestinationDetails({ destination, onSaved }: { destination: Dest
 }
 
 /** Adds a Destination. Its map file is required from the start (map_path and map_bytes are). */
-export function NewDestinationForm({ takenIds, onCreated }: { takenIds: ReadonlySet<string>; onCreated: (id: string) => void }) {
-  const [form, setForm] = useState(() => destinationForm());
+export function NewDestinationForm({
+  takenIds,
+  promotingMountain,
+  onCreated,
+}: {
+  takenIds: ReadonlySet<string>;
+  promotingMountain?: MountainRow | null;
+  onCreated: (id: string) => void;
+}) {
+  const [form, setForm] = useState(() =>
+    promotingMountain ? destinationFormFromMountain(promotingMountain) : destinationForm(),
+  );
   const [errors, setErrors] = useState<FieldErrors<DestinationForm & { map: string }>>({});
   const [map, setMap] = useState<File | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -138,6 +149,9 @@ export function NewDestinationForm({ takenIds, onCreated }: { takenIds: Readonly
     setStatus(null);
     try {
       const created = await createDestination(result.value, map);
+      if (promotingMountain) {
+        await linkMountainToDestination(promotingMountain.id, created.id);
+      }
       onCreated(created.id);
     } catch (error) {
       setStatus(errorMessage(error));
@@ -148,10 +162,11 @@ export function NewDestinationForm({ takenIds, onCreated }: { takenIds: Readonly
 
   return (
     <form onSubmit={create}>
-      <h2>New Destination</h2>
+      <h2>{promotingMountain ? `Promote ${promotingMountain.name} to Destination Pack` : 'New Destination'}</h2>
       <Notice tone="info">
-        A new Destination shows up in the phone's Explore list as soon as it is added. Add its Trails, Waypoints and
-        reference passages, then publish.
+        {promotingMountain
+          ? `Creating this Destination Pack will automatically link "${promotingMountain.name}" in the Mountains Directory and mark it as having an offline Trail. Upload its PMTiles map, then add GPX Trails, Waypoints and reference passages.`
+          : "A new Destination shows up in the phone's Explore list as soon as it is added. Add its Trails, Waypoints and reference passages, then publish."}
       </Notice>
       <DestinationFields form={form} errors={errors} onChange={setForm} isNew />
       <Field label="Map file (PMTiles, for offline use on the phone)" error={errors.map}>

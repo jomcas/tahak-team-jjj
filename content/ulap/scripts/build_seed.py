@@ -148,13 +148,15 @@ def main():
         "delete from public.trails where destination_id = 'ulap';",
         "delete from public.reference_passages where destination_id = 'ulap';",
         "",
-        "insert into public.trails (id, destination_id, name, name_fil, distance_m, geometry) values",
+        "insert into public.trails (id, destination_id, name, name_fil, distance_m, ascent_m, geometry) values",
     ]
     rows = []
     for f in trails:
         p = f["properties"]
+        # Estimated cumulative climb from the approved Tahak trail previews.
+        ascent = {'ulap-eco-trail': 620}[p["id"]]
         geom = json.dumps(f["geometry"], separators=(",", ":"))
-        rows.append(f"  ({q(p['id'])}, 'ulap', {q(p['name'])}, {q(p['name_fil'])}, {p['length_m']},\n   {q(geom)})")
+        rows.append(f"  ({q(p['id'])}, 'ulap', {q(p['name'])}, {q(p['name_fil'])}, {p['length_m']}, {ascent},\n   {q(geom)})")
     lines.append(",\n".join(rows) + ";")
 
     lines += ["", "insert into public.waypoints",

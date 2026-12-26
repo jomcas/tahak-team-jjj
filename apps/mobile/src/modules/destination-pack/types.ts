@@ -36,7 +36,11 @@ export type Trail = {
   id: string;
   destinationId: string;
   name: string;
+  /** Filipino name of the Trail, when provided by the catalog. */
+  nameFil?: string | null;
   distanceM: number;
+  ascentM?: number | null;
+  descentMinutes?: number | null;
   geometry: LineString;
 };
 
@@ -46,6 +50,10 @@ export type Waypoint = {
   trailId: string;
   type: WaypointType;
   name: string;
+  /** Filipino name of the Waypoint, when provided by the catalog. */
+  nameFil?: string | null;
+  /** Short caution or context (e.g. seasonal spring that needs treating). */
+  note?: string | null;
   latitude: number;
   longitude: number;
   elevationM: number | null;
@@ -63,6 +71,8 @@ export type ReferencePassage = {
   language: Language;
   text: string;
   source: string;
+  /** When the passage's newest dated fact was reported ('YYYY', 'YYYY-MM', or 'YYYY-MM-DD'). */
+  asOf?: string | null;
 };
 
 /** Everything in a Destination Pack except the map file. */

@@ -7,6 +7,7 @@ const en = {
   tabHike: 'Hike',
   tabAsk: 'Ask',
   tabGuides: 'Guides',
+  tabProfile: 'Profile',
   sosLabel: 'SOS',
   sosHint: 'Opens the Flare, the emergency signal.',
   sosActiveLabel: 'SOS, Flare on',
@@ -35,6 +36,7 @@ const fil: Record<keyof typeof en, string> = {
   tabHike: 'Akyat',
   tabAsk: 'Magtanong',
   tabGuides: 'Mga gabay',
+  tabProfile: 'Ako',
   // "SOS" is the same signal in both languages.
   sosLabel: 'SOS',
   sosHint: 'Bubuksan ang Flare, ang pang-emergency na senyas.',

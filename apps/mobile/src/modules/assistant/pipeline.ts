@@ -63,6 +63,8 @@ export type OffTopicReply = {
   reason: 'gate' | 'no-source';
   gate: GateDecision;
   hits: Hit[];
+  /** Only for no-source: the passages passed to the model (for on-device diagnosis). */
+  passages?: Chunk[];
   /** Only for no-source: what the model said (for the bench log; never shown). */
   raw?: string;
   generation?: GenerateResult;
@@ -142,7 +144,7 @@ export async function answerQuestion(
   const sources = usedPassages(raw, passages);
   const text = displayText(raw, passages.length);
   if (sources.length === 0 || !text) {
-    return { kind: 'off-topic', reason: 'no-source', gate, hits, raw: generation.text, generation };
+    return { kind: 'off-topic', reason: 'no-source', gate, hits, passages, raw: generation.text, generation };
   }
   return { kind: 'answer', text, sources, passages, gate, hits, raw, generation };
 }

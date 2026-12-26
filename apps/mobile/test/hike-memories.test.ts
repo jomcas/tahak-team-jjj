@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import {
+  createHikeHistoryStore,
+  HISTORY_KEY,
+  type HistoryStorage,
+} from '../src/modules/hike/memories/historyStore.ts';
+import {
   addSavedHike,
   captionLength,
   cleanCaption,
@@ -227,5 +232,110 @@ describe('captions', () => {
     assert.equal('captionAt' in cleaned, false);
     assert.equal('elevationM' in cleaned, false);
     assert.equal('placeName' in cleaned, false);
+  });
+});
+
+describe('safe Hike history persistence (50-Hike limit & write verification)', () => {
+  function memoryStorage(options: { failWrite?: boolean; events?: string[] } = {}) {
+    const map = new Map<string, string>();
+    const storage: HistoryStorage = {
+      async getItem(key) {
+        return map.get(key) ?? null;
+      },
+      async setItem(key, value) {
+        options.events?.push('persist');
+        if (options.failWrite) throw new Error('Disk full');
+        map.set(key, value);
+      },
+    };
+    return { storage, map };
+  }
+
+  test('saving Hike 51 deletes nothing without an explicit yes and keeps all 51 Hikes', async () => {
+    const { storage, map } = memoryStorage();
+    const deleted: string[] = [];
+    const existing = Array.from({ length: 50 }, (_, i) => saved(`h${i + 1}`, (i + 1) * 1000, [memory(`m${i + 1}`, 10)]));
+    map.set(HISTORY_KEY, JSON.stringify(existing));
+
+    const store = createHikeHistoryStore({
+      storage,
+      deleteMedia: (id) => {
+        deleted.push(id);
+      },
+    });
+
+    // Declined confirmation -> nothing deleted, all 51 Hikes kept.
+    let promptedWith: string[] = [];
+    const res = await store.saveHike(saved('h51', 51_000), {
+      confirmDropOldest: async (toDrop) => {
+        promptedWith = toDrop.map((h) => h.id);
+        return false;
+      },
+    });
+    assert.deepEqual(promptedWith, ['h1']);
+    assert.deepEqual(deleted, []);
+    assert.deepEqual(res.dropped, []);
+    assert.equal(res.hikes.length, 51);
+    assert.equal(parseHistory(map.get(HISTORY_KEY) ?? null).length, 51);
+  });
+
+  test('saving Hike 51 without a confirmation callback also deletes nothing', async () => {
+    const { storage, map } = memoryStorage();
+    const deleted: string[] = [];
+    const existing = Array.from({ length: 50 }, (_, i) => saved(`h${i + 1}`, (i + 1) * 1000));
+    map.set(HISTORY_KEY, JSON.stringify(existing));
+
+    const store = createHikeHistoryStore({
+      storage,
+      deleteMedia: (id) => {
+        deleted.push(id);
+      },
+    });
+
+    const res = await store.saveHike(saved('h51', 51_000));
+    assert.deepEqual(deleted, []);
+    assert.equal(res.hikes.length, 51);
+  });
+
+  test('saving Hike 51 with yes waits for the storage write BEFORE deleting oldest media', async () => {
+    const events: string[] = [];
+    const { storage, map } = memoryStorage({ events });
+    const existing = Array.from({ length: 50 }, (_, i) => saved(`h${i + 1}`, (i + 1) * 1000));
+    map.set(HISTORY_KEY, JSON.stringify(existing));
+
+    const store = createHikeHistoryStore({
+      storage,
+      deleteMedia: (id) => {
+        events.push(`delete:${id}`);
+      },
+    });
+
+    const res = await store.saveHike(saved('h51', 51_000), {
+      confirmDropOldest: async () => true,
+    });
+    assert.deepEqual(events, ['persist', 'delete:h1']);
+    assert.equal(res.hikes.length, 50);
+    assert.deepEqual(res.dropped.map((h) => h.id), ['h1']);
+  });
+
+  test('a failed storage write surfaces the error and deletes zero media', async () => {
+    const events: string[] = [];
+    const { storage, map } = memoryStorage({ failWrite: true, events });
+    const existing = Array.from({ length: 50 }, (_, i) => saved(`h${i + 1}`, (i + 1) * 1000));
+    map.set(HISTORY_KEY, JSON.stringify(existing));
+
+    const store = createHikeHistoryStore({
+      storage,
+      deleteMedia: (id) => {
+        events.push(`delete:${id}`);
+      },
+    });
+
+    await assert.rejects(
+      store.saveHike(saved('h51', 51_000), { confirmDropOldest: async () => true }),
+      /Disk full/,
+    );
+    assert.deepEqual(events, ['persist']);
+    assert.equal(store.getSnapshot().hikes.length, 50);
   });
 });

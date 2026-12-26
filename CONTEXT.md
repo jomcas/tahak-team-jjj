@@ -71,6 +71,12 @@ _Avoid_: Pin, photo marker, moment
 A finished Hike saved on the phone with its route, stats and Memories, so it can be replayed later.
 _Avoid_: Activity, history entry, log
 
+**Profile**:
+The fifth tab, after Explore, Hike, Ask and Guides. It keeps the hiker’s Past hikes, Tahak Stars and preferences on this phone. An earlier climb added by hand has a date and outcome without a GPS recording.
+
+**Tahak Stars**:
+A local record of Trail effort. A qualifying GPS Hike earns one to five Stars once per Trail, based on one-way distance and ascent. Earned Stars survive deletion of the recording and Memories. The landscape rank changes no access rules or safety warnings. Stars stay out of sight during a Hike.
+
 **Alert**:
 A message pushed to the other members of a Group Hike, such as a Deviation or a Flare.
 _Avoid_: Notification, ping

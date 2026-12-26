@@ -5,10 +5,23 @@ import { clearDeviationAlert } from './deviation/alerts';
 
 import { Linking, Platform } from 'react-native';
 import { endBackgroundHike, hikeLocationLifecycle } from './location/backgroundTask';
+import { runningCheckpointStore } from './runningCheckpointStore';
+import type { RunningHikeCheckpoint } from './runningCheckpoint';
+import { setLiveMemories } from './memories/liveMemories';
+import { hikeKey } from './memories/memory';
 
 import { createSimulatedWalk, type SimulatedWalk } from './simulate/player';
 import { parseHikeLink, type HikeLink } from './simulate/simLink';
 import type { PreparedTrail } from './trail/geometry';
+import type { HikeTracker } from './trail/progress';
+import type { HikeRecording } from './trail/recording';
+
+export type RestoredHikeState = {
+  simulated?: boolean;
+  recording: HikeRecording;
+  tracker: HikeTracker;
+  reachedTop: boolean;
+};
 
 export type RunningHike = {
   /** Changes with every Hike, so per-Hike state can reset on it. */
@@ -24,15 +37,18 @@ export type RunningHike = {
    * It takes over from the climbed Trail once the top is reached (trail/descent.ts).
    */
   descentTrailId: string | null;
+  /** Present when this Hike was restored from a checkpoint after Android closed the app. */
+  restored?: RestoredHikeState;
 };
 
 type State = {
+  pendingMap: { destinationId: string; trailId: string; start: boolean; replayId?: string } | null;
   hike: RunningHike | null;
   /** A simulate link waiting for the Hike tab and its pack. */
   pendingSimulation: Extract<HikeLink, { action: 'simulate' }> | null;
 };
 
-let state: State = { hike: null, pendingSimulation: null };
+let state: State = { pendingMap: null, hike: null, pendingSimulation: null };
 let nextId = 1;
 const listeners = new Set<() => void>();
 
@@ -41,6 +57,9 @@ function setState(next: Partial<State>) {
   listeners.forEach((listener) => listener());
 }
 
+export function requestMap(pendingMap: State['pendingMap']) {
+  if (!pendingMap || !state.hike) setState({ pendingMap });
+}
 export const hikeStore = {
   subscribe(listener: () => void) {
     listeners.add(listener);
@@ -87,6 +106,44 @@ export function startHike({
       startedAt: Date.now(),
       descentTrailId: null,
     },
+    pendingMap:null,
+    pendingSimulation: null,
+  });
+}
+
+/** Resumes a running Hike restored from a checkpoint after Android closed the app. */
+export function resumeHike({
+  checkpoint,
+  trail,
+  startFraction,
+}: {
+  checkpoint: RunningHikeCheckpoint;
+  trail: PreparedTrail;
+  startFraction?: number;
+}) {
+  state.hike?.simulation?.stop();
+  setLiveMemories(hikeKey(checkpoint.startedAt), checkpoint.memories);
+  const simulation = checkpoint.simulated
+    ? createSimulatedWalk({ trail, trailId: checkpoint.trailId, startFraction })
+    : null;
+  simulation?.start();
+  setState({
+    hike: {
+      id: nextId++,
+      destinationId: checkpoint.destinationId,
+      trailId: checkpoint.trailId,
+      simulation,
+      backgroundBench: false,
+      startedAt: checkpoint.startedAt,
+      descentTrailId: checkpoint.descentTrailId,
+      restored: {
+        simulated: checkpoint.simulated,
+        recording: checkpoint.recording,
+        tracker: checkpoint.tracker,
+        reachedTop: checkpoint.reachedTop,
+      },
+    },
+    pendingMap:null,
     pendingSimulation: null,
   });
 }
@@ -110,6 +167,7 @@ export function endHike() {
     void clearDeviationAlert();
   }
   state.hike?.simulation?.stop();
+  void runningCheckpointStore.clear().catch(() => undefined);
   setState({ hike: null });
 }
 

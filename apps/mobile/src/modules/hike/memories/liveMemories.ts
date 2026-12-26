@@ -29,6 +29,12 @@ export function addLiveMemory(key: string, memory: Memory) {
   emit();
 }
 
+/** Restores a running Hike's Memories from a saved checkpoint after an app restart. */
+export function setLiveMemories(key: string, memories: readonly Memory[]) {
+  byHike.set(key, [...memories]);
+  emit();
+}
+
 /** Changes one of the running Hike's Memories (its caption, edited from the pin card). */
 export function updateLiveMemory(key: string, id: string, patch: MemoryPatch) {
   const memories = byHike.get(key);

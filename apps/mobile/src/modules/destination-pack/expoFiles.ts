@@ -45,7 +45,8 @@ export function createExpoPackFiles(folderName: string): PackFiles {
 
     async move(from, to) {
       // Packs and their incoming folders are siblings, so a rename is enough.
-      new Directory(uriOf(from)).rename(to);
+      if (Paths.info(uriOf(from)).isDirectory) new Directory(uriOf(from)).rename(to);
+      else await new File(uriOf(from)).move(new File(uriOf(to)));
     },
 
     async download(url, path, onProgress) {

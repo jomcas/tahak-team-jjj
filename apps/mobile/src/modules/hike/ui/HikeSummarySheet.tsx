@@ -1,3 +1,6 @@
+import {TahakIcon} from '../../../theme/TahakIcon';
+import {useLocalSnapshot} from '../../../settings/useLocalSnapshot';
+import {starsStore} from '../../stars';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
@@ -8,6 +11,7 @@ import { textStyles } from '../../../theme/typography';
 import { fill, formatDistance } from '../format';
 import { memoryStops, nextStop, type Memory, type MemoryPatch, type MemoryStop } from '../memories/memory';
 import strings from '../strings';
+import type { HikeEnding } from '../trail/ending';
 import { MemoryCard } from './MemoryCard';
 import {
   averagePaceSPerKm,
@@ -33,9 +37,11 @@ const NO_MEMORIES: readonly Memory[] = [];
  * The replay pauses at each Memory and shows it (MemoryCard) before walking on.
  */
 export function HikeSummarySheet({
+  hikeId,
   trailName,
   recording,
   endedAtMs,
+  ending,
   preview = false,
   memories = NO_MEMORIES,
   topClearance,
@@ -46,9 +52,12 @@ export function HikeSummarySheet({
   onClose,
   onLayout,
 }: {
+  hikeId?: string;
   trailName: string;
   recording: HikeRecording;
   endedAtMs: number;
+  /** How the Hike ended; absent on preview or Hikes saved before this field existed. */
+  ending?: HikeEnding;
   /** True when previewing mid-hike; false after ending the Hike. */
   preview?: boolean;
   /** The Hike's photos and videos, shown along the replay. */
@@ -69,6 +78,8 @@ export function HikeSummarySheet({
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
 
+  const awards = useLocalSnapshot(starsStore);
+  const earned = !preview && hikeId ? Object.values(awards).find((a) => a.hikeId === hikeId) : undefined;
   const canReplay = recording.track.length >= 2;
   const [playing, setPlaying] = useState(canReplay);
   const [speedIdx, setSpeedIdx] = useState(1);
@@ -162,142 +173,161 @@ export function HikeSummarySheet({
   const maxElevText =
     recording.maxElevationM !== null ? `${Math.round(recording.maxElevationM)} m` : '–';
 
+  const headerIcon = preview
+    ? 'play-speed'
+    : ending === 'summit_and_back'
+      ? 'flag-checkered'
+      : ending === 'summit_reached'
+        ? 'flag-variant-outline'
+        : 'hiking';
+  const endingLabel =
+    !preview && ending
+      ? ending === 'summit_and_back'
+        ? s.endingSummaryComplete
+        : ending === 'summit_reached'
+          ? s.endingSummarySummit
+          : s.endingSummaryPartway
+      : null;
+
   return (
     <>
-    <View
-      onLayout={(event) => {
-        setSheetHeight(Math.round(event.nativeEvent.layout.height));
-        onLayout?.(event);
-      }}
-      style={[
-        styles.sheet,
-        {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.line,
-          paddingBottom: Math.max(insets.bottom, 14),
-        },
-      ]}
-    >
-      <View style={[styles.header, { borderBottomColor: colors.line }]}>
-        <View style={[styles.iconTile, { backgroundColor: colors.tint }]}>
-          <MaterialCommunityIcons
-            name={preview ? 'play-speed' : 'flag-checkered'}
-            size={22}
-            color={colors.onTint}
-          />
-        </View>
-        <View style={styles.grow}>
-          <Text accessibilityRole="header" numberOfLines={1} style={[textStyles.heading, { color: colors.ink }]}>
-            {preview ? s.timelapseTitle : s.summaryTitle}
-          </Text>
-          <Text numberOfLines={1} style={[textStyles.label, { color: colors.muted }]}>
-            {trailName}
-          </Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          onPress={onClose}
-          style={({ pressed }) => [
-            styles.doneBtn,
-            { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 },
-          ]}
-        >
-          <Text style={[textStyles.labelStrong, { color: colors.onPrimary }]}>{s.summaryDone}</Text>
-        </Pressable>
-      </View>
-
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={[styles.playerCard, { backgroundColor: colors.page, borderColor: colors.line }]}>
-          <View style={styles.playerTop}>
-            <Text style={[textStyles.labelStrong, { color: colors.muted }]}>{s.timelapseTitle}</Text>
-            {canReplay ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={cycleSpeed}
-                style={[styles.speedPill, { backgroundColor: colors.tint }]}
-              >
-                <Text style={[textStyles.labelStrong, styles.tabular, { color: colors.onTint }]}>
-                  {fill(s.timelapseSpeed, { speed })}
-                </Text>
-              </Pressable>
-            ) : null}
+      <View
+        onLayout={(event) => {
+          setSheetHeight(Math.round(event.nativeEvent.layout.height));
+          onLayout?.(event);
+        }}
+        style={[
+          styles.sheet,
+          {
+            backgroundColor: colors.surface,
+            borderTopColor: colors.line,
+            paddingBottom: Math.max(insets.bottom, 14),
+          },
+        ]}
+      >
+        <View style={[styles.header, { borderBottomColor: colors.line }]}>
+          <View style={[styles.iconTile, { backgroundColor: colors.tint }]}>
+            <MaterialCommunityIcons name={headerIcon} size={22} color={colors.onTint} />
           </View>
-
-          {canReplay ? (
-            <>
-              <View style={styles.playerRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={playing ? s.timelapsePause : s.timelapsePlay}
-                  onPress={togglePlay}
-                  style={({ pressed }) => [
-                    styles.playBtn,
-                    { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 },
-                  ]}
-                >
-                  <MaterialCommunityIcons
-                    name={playing ? 'pause' : 'play'}
-                    size={24}
-                    color={colors.onPrimary}
-                  />
-                </Pressable>
-                <View style={styles.scrubberBox}>
-                  <View style={[styles.track, { backgroundColor: colors.peach, borderColor: colors.trailOutline }]}>
-                    <View style={[styles.bar, { backgroundColor: colors.trail, width: `${progressPct}%` }]} />
-                  </View>
-                  <View style={styles.replayStats}>
-                    <Text style={[textStyles.labelStrong, styles.tabular, { color: colors.ink }]}>{liveClock}</Text>
-                    <Text style={[textStyles.labelStrong, styles.tabular, { color: colors.trail }]}>{liveDist}</Text>
-                    <Text style={[textStyles.labelStrong, styles.tabular, { color: colors.ink }]}>{liveSteps}</Text>
-                    <Text style={[textStyles.label, styles.tabular, { color: colors.muted }]}>{liveElev}</Text>
-                  </View>
-                </View>
-              </View>
-            </>
-          ) : (
-            <Text style={[textStyles.label, { color: colors.muted }]}>{s.timelapseEmpty}</Text>
-          )}
-        </View>
-
-        <MemoryStrip memories={memories} activeId={activeMemoryId} onOpen={openMemory} />
-
-        <View style={styles.summaryGrid}>
-          <View style={[styles.statBox, { backgroundColor: colors.page }]}>
-            <Text style={[textStyles.label, { color: colors.muted }]}>{s.statDistance}</Text>
-            <Text style={[styles.statVal, { color: colors.ink }]}>{formatDistance(recording.distanceM)}</Text>
-          </View>
-          <View style={[styles.statBox, { backgroundColor: colors.page }]}>
-            <Text style={[textStyles.label, { color: colors.muted }]}>{s.statSteps}</Text>
-            <Text style={[styles.statVal, { color: colors.trail }]}>{formatSteps(recording.steps)}</Text>
-          </View>
-          <View style={[styles.statBox, { backgroundColor: colors.page }]}>
-            <Text style={[textStyles.label, { color: colors.muted }]}>{s.statElevGain}</Text>
-            <Text style={[styles.statVal, { color: colors.ink }]}>{elevGainText}</Text>
-          </View>
-          <View style={[styles.statBox, { backgroundColor: colors.page }]}>
-            <Text style={[textStyles.label, { color: colors.muted }]}>{s.statMovingTime}</Text>
-            <Text style={[styles.statVal, { color: colors.ink }]}>{formatClock(movingS)}</Text>
-          </View>
-          <View style={[styles.statBox, { backgroundColor: colors.page }]}>
-            <Text style={[textStyles.label, { color: colors.muted }]}>{s.statMaxElev}</Text>
-            <Text style={[styles.statVal, { color: colors.ink }]}>{maxElevText}</Text>
-          </View>
-          <View style={[styles.statBox, { backgroundColor: colors.page }]}>
-            <Text style={[textStyles.label, { color: colors.muted }]}>{s.statAvgPace}</Text>
-            <Text style={[styles.statVal, { color: colors.ink }]}>{formatPace(paceS)}</Text>
-          </View>
-        </View>
-
-        {!preview ? (
-          <View style={styles.totalRow}>
-            <Text style={[textStyles.label, { color: colors.muted }]}>{s.statTotalTime}</Text>
-            <Text style={[textStyles.labelStrong, styles.tabular, { color: colors.ink }]}>
-              {formatClock(elapsedS)}
+          <View style={styles.grow}>
+            <Text accessibilityRole="header" numberOfLines={1} style={[textStyles.heading, { color: colors.ink }]}>
+              {preview ? s.timelapseTitle : s.summaryTitle}
+            </Text>
+            <Text numberOfLines={1} style={[textStyles.label, { color: colors.muted }]}>
+              {trailName}
             </Text>
           </View>
-        ) : null}
-      </ScrollView>
-    </View>
+          <Pressable
+            accessibilityRole="button"
+            onPress={onClose}
+            style={({ pressed }) => [styles.doneBtn, { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 }]}
+          >
+            <Text style={[textStyles.labelStrong, { color: colors.onPrimary }]}>{s.summaryDone}</Text>
+          </Pressable>
+        </View>
+
+        <ScrollView contentContainerStyle={styles.content}>
+          {endingLabel ? (
+            <View style={[styles.endingRow, { backgroundColor: colors.page, borderColor: colors.line }]}>
+              <MaterialCommunityIcons name={headerIcon} size={18} color={colors.muted} />
+              <Text style={[textStyles.body, styles.grow, { color: colors.ink }]}>{endingLabel}</Text>
+            </View>
+          ) : null}
+          {earned ? (
+            <View style={[styles.endingRow, { borderColor: colors.line }]}>
+              <TahakIcon name="star" color={colors.trail} size={18} />
+              <Text style={[textStyles.labelStrong, { color: colors.ink }]}>
+                {fill(s.earnedStars, { n: earned.value })}
+              </Text>
+            </View>
+          ) : null}
+          <View style={[styles.playerCard, { backgroundColor: colors.page, borderColor: colors.line }]}>
+            <View style={styles.playerTop}>
+              <Text style={[textStyles.labelStrong, { color: colors.muted }]}>{s.timelapseTitle}</Text>
+              {canReplay ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={cycleSpeed}
+                  style={[styles.speedPill, { backgroundColor: colors.tint }]}
+                >
+                  <Text style={[textStyles.labelStrong, styles.tabular, { color: colors.onTint }]}>
+                    {fill(s.timelapseSpeed, { speed })}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+
+            {canReplay ? (
+              <>
+                <View style={styles.playerRow}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={playing ? s.timelapsePause : s.timelapsePlay}
+                    onPress={togglePlay}
+                    style={({ pressed }) => [
+                      styles.playBtn,
+                      { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 },
+                    ]}
+                  >
+                    <MaterialCommunityIcons name={playing ? 'pause' : 'play'} size={24} color={colors.onPrimary} />
+                  </Pressable>
+                  <View style={styles.scrubberBox}>
+                    <View style={[styles.track, { backgroundColor: colors.peach, borderColor: colors.trailOutline }]}>
+                      <View style={[styles.bar, { backgroundColor: colors.trail, width: `${progressPct}%` }]} />
+                    </View>
+                    <View style={styles.replayStats}>
+                      <Text style={[textStyles.labelStrong, styles.tabular, { color: colors.ink }]}>{liveClock}</Text>
+                      <Text style={[textStyles.labelStrong, styles.tabular, { color: colors.trail }]}>{liveDist}</Text>
+                      <Text style={[textStyles.labelStrong, styles.tabular, { color: colors.ink }]}>{liveSteps}</Text>
+                      <Text style={[textStyles.label, styles.tabular, { color: colors.muted }]}>{liveElev}</Text>
+                    </View>
+                  </View>
+                </View>
+              </>
+            ) : (
+              <Text style={[textStyles.label, { color: colors.muted }]}>{s.timelapseEmpty}</Text>
+            )}
+          </View>
+
+          <MemoryStrip memories={memories} activeId={activeMemoryId} onOpen={openMemory} />
+
+          <View style={styles.summaryGrid}>
+            <View style={[styles.statBox, { backgroundColor: colors.page }]}>
+              <Text style={[textStyles.label, { color: colors.muted }]}>{s.statDistance}</Text>
+              <Text style={[styles.statVal, { color: colors.ink }]}>{formatDistance(recording.distanceM)}</Text>
+            </View>
+            <View style={[styles.statBox, { backgroundColor: colors.page }]}>
+              <Text style={[textStyles.label, { color: colors.muted }]}>{s.statSteps}</Text>
+              <Text style={[styles.statVal, { color: colors.trail }]}>{formatSteps(recording.steps)}</Text>
+            </View>
+            <View style={[styles.statBox, { backgroundColor: colors.page }]}>
+              <Text style={[textStyles.label, { color: colors.muted }]}>{s.statElevGain}</Text>
+              <Text style={[styles.statVal, { color: colors.ink }]}>{elevGainText}</Text>
+            </View>
+            <View style={[styles.statBox, { backgroundColor: colors.page }]}>
+              <Text style={[textStyles.label, { color: colors.muted }]}>{s.statMovingTime}</Text>
+              <Text style={[styles.statVal, { color: colors.ink }]}>{formatClock(movingS)}</Text>
+            </View>
+            <View style={[styles.statBox, { backgroundColor: colors.page }]}>
+              <Text style={[textStyles.label, { color: colors.muted }]}>{s.statMaxElev}</Text>
+              <Text style={[styles.statVal, { color: colors.ink }]}>{maxElevText}</Text>
+            </View>
+            <View style={[styles.statBox, { backgroundColor: colors.page }]}>
+              <Text style={[textStyles.label, { color: colors.muted }]}>{s.statAvgPace}</Text>
+              <Text style={[styles.statVal, { color: colors.ink }]}>{formatPace(paceS)}</Text>
+            </View>
+          </View>
+
+          {!preview ? (
+            <View style={styles.totalRow}>
+              <Text style={[textStyles.label, { color: colors.muted }]}>{s.statTotalTime}</Text>
+              <Text style={[textStyles.labelStrong, styles.tabular, { color: colors.ink }]}>
+                {formatClock(elapsedS)}
+              </Text>
+            </View>
+          ) : null}
+        </ScrollView>
+      </View>
       {/* After the sheet, so the card (and its Skip and Close) draws on top of it. */}
       {activeMemory ? (
         <MemoryCard
@@ -307,9 +337,7 @@ export function HikeSummarySheet({
           topClearance={topClearance}
           bottomClearance={sheetHeight}
           onDone={() => setStopped(null)}
-          onEditCaption={
-            opened && onEditCaption ? (patch) => onEditCaption(opened.id, patch) : undefined
-          }
+          onEditCaption={opened && onEditCaption ? (patch) => onEditCaption(opened.id, patch) : undefined}
           onClose={() => {
             // Closing a Memory the replay stopped at also pauses the replay.
             if (!opened) setPlaying(false);
@@ -438,6 +466,15 @@ const styles = StyleSheet.create({
   content: {
     padding: 14,
     gap: 12,
+  },
+  endingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
   playerCard: {
     borderRadius: 14,

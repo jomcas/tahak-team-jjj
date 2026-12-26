@@ -1,9 +1,18 @@
 // The pack store against a fake filesystem and a fake catalog, the download progress maths,
 // and the Supabase catalog against a fake fetch.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, test } from 'node:test';
 
 import { createCatalog, type Catalog } from '../src/modules/destination-pack/catalog.ts';
+import {
+  extractWaterLocationHint,
+  localizedPlaceName,
+  waterWaypointBadges,
+  waterWaypointCaution,
+} from '../src/modules/destination-pack/display.ts';
+import exploreStrings from '../src/modules/explore/strings.ts';
 import {
   createPackStore,
   packProgress,
@@ -217,6 +226,22 @@ describe('pack store', () => {
     assert.deepEqual(await fs.api.listDirectories(''), ['batulao']);
   });
 
+  test('removal rejects unsafe paths and active downloads, then notifies offline readers', async () => {
+    const dest = destination();
+    const fs = fakeFiles({ sizes: { 'https://maps.test/batulao.pmtiles': 4000 } });
+    const store = createPackStore({ files: fs.api, catalog: fakeCatalog({ batulao: dest }).catalog });
+    const download = store.downloadPack(dest);
+    await assert.rejects(store.removePack(dest.id), /progress/);
+    await download;
+    await assert.rejects(store.removePack('../batulao'), /Bad Destination/);
+    let changes = 0;
+    store.subscribe(() => changes++);
+    await store.removePack(dest.id);
+    assert.equal(changes, 1);
+    assert.deepEqual(await store.listDownloaded(), []);
+    assert.equal(await store.getPack(dest.id), null);
+  });
+
   test('reports progress that only goes up and ends idle', async () => {
     const dest = destination();
     const fs = fakeFiles({ sizes: { 'https://maps.test/batulao.pmtiles': 4000 }, chunk: 1000 });
@@ -336,6 +361,8 @@ describe('catalog', () => {
         destination_id: 'batulao',
         name: 'Old Trail',
         distance_m: 3211,
+        ascent_m: 430,
+        descent_minutes: 110,
         geometry: { type: 'LineString', coordinates: [[120.81, 14.05], [120.8, 14.04]] },
       },
     ],
@@ -375,6 +402,13 @@ describe('catalog', () => {
     assert.equal(content.destination.packVersion, 3);
     assert.deepEqual(content.destination.summary, { en: 'Sample', fil: 'Sample na' });
     assert.equal(content.trails[0].distanceM, 3211);
+    assert.equal(content.trails[0].ascentM, 430);
+    assert.equal(content.trails[0].descentMinutes, 110);
+    const [preview] = await catalog.listTrailPreviews();
+    assert.equal(preview.ascentM, 430);
+    assert.equal(preview.descentMinutes, 110);
+    assert.ok(!('geometry' in preview));
+    assert.ok(!calls.at(-1)?.url.includes('geometry'));
     assert.equal(content.waypoints[0].trailId, 'batulao-old-trail');
     assert.equal(content.passages[0].language, 'fil');
     assert.ok(bytes > 0);
@@ -400,5 +434,212 @@ describe('catalog', () => {
   test('without configuration it fails instead of calling a server', async () => {
     const catalog = createCatalog({ url: '', anonKey: '' });
     await assert.rejects(catalog.listDestinations(), /not configured/);
+  });
+
+  test('carries name_fil, waypoint note, and passage as_of into the pack', async () => {
+    const extraRows: Record<string, unknown[]> = {
+      ...rows,
+      trails: [
+        {
+          ...(rows.trails[0] as Record<string, unknown>),
+          name_fil: 'Lumang Trail',
+        },
+      ],
+      waypoints: [
+        {
+          id: 'batulao-old-trail-02-water',
+          trail_id: 'batulao-old-trail',
+          type: 'water',
+          name: 'Spring east of Camp 1',
+          name_fil: 'Bukal sa silangan ng Camp 1',
+          note: 'OSM natural=spring, off the path. Reported seasonal and not reliably safe: treat or filter before drinking.',
+          latitude: 14.0439882,
+          longitude: 120.8079189,
+          elevation_m: 561,
+          position: 2,
+          distance_m: 3131,
+        },
+      ],
+      reference_passages: [
+        {
+          id: 'batulao-water-2-en',
+          destination_id: 'batulao',
+          topic: 'water',
+          language: 'en',
+          text: 'Springs near Camp 1 are seasonal.',
+          source: 'lakbaypinas.com (2026)',
+          as_of: '2026-05',
+        },
+      ],
+    };
+    const calls: string[] = [];
+    const customFetch = (async (input: string) => {
+      calls.push(input);
+      const table = new URL(input).pathname.split('/').pop()!;
+      return { ok: true, status: 200, text: async () => JSON.stringify(extraRows[table] ?? []) };
+    }) as unknown as typeof fetch;
+
+    const catalog = createCatalog({ url: 'https://x.supabase.co', anonKey: 'sb_publishable_abc', fetch: customFetch });
+    const { content: fetched } = await catalog.fetchContent('batulao');
+
+    assert.ok(calls.some((u) => u.includes('trails?select=*')));
+    assert.ok(calls.some((u) => u.includes('waypoints?select=*')));
+    assert.ok(calls.some((u) => u.includes('reference_passages?select=*')));
+    assert.equal(fetched.trails[0].nameFil, 'Lumang Trail');
+    assert.equal(fetched.waypoints[0].nameFil, 'Bukal sa silangan ng Camp 1');
+    assert.match(fetched.waypoints[0].note ?? '', /seasonal/i);
+    assert.match(fetched.waypoints[0].note ?? '', /treat|filter/i);
+    assert.equal(fetched.passages[0].asOf, '2026-05');
+  });
+});
+
+describe('water Waypoint cautions and old pack compatibility', () => {
+  test('both Batulao springs show seasonal and treat cautions in English and Filipino', () => {
+    const geojsonPath = join(import.meta.dirname, '..', '..', '..', 'content', 'batulao', 'waypoints.geojson');
+    const geojson = JSON.parse(readFileSync(geojsonPath, 'utf8')) as {
+      features: {
+        properties: {
+          id: string;
+          type: 'jump_off' | 'campsite' | 'water' | 'summit';
+          name: string;
+          name_fil?: string;
+          note?: string;
+        };
+      }[];
+    };
+    const springs = geojson.features.filter((f) => f.properties.type === 'water');
+    assert.equal(springs.length, 2);
+
+    for (const spring of springs) {
+      const wp = {
+        type: spring.properties.type,
+        name: spring.properties.name,
+        nameFil: spring.properties.name_fil,
+        note: spring.properties.note,
+      };
+      const enCaution = waterWaypointCaution(wp, 'en', exploreStrings.en);
+      assert.ok(enCaution && /seasonal/i.test(enCaution) && /treat|filter/i.test(enCaution), enCaution ?? '');
+
+      const filCaution = waterWaypointCaution(wp, 'fil', exploreStrings.fil);
+      assert.ok(filCaution && /pana-panahon/i.test(filCaution) && /salain|linisin/i.test(filCaution), filCaution ?? '');
+
+      assert.equal(localizedPlaceName(wp, 'en'), spring.properties.name);
+      assert.equal(localizedPlaceName(wp, 'fil'), spring.properties.name_fil);
+    }
+  });
+
+  test('packs saved before nameFil/note/asOf existed still open and show a water caution fallback', async () => {
+    const { api, files, dirs } = fakeFiles();
+    const { catalog } = fakeCatalog({});
+    const store = createPackStore({ files: api, catalog, now: NOW });
+    dirs.add('batulao');
+    const legacyPack = {
+      format: 1,
+      downloadedAt: '2026-10-10T03:00:00.000Z',
+      content: {
+        ...content(destination()),
+        waypoints: [
+          {
+            id: 'batulao-old-trail-02-water',
+            trailId: 'batulao-old-trail',
+            type: 'water',
+            name: 'Spring east of Camp 1',
+            latitude: 14.0439,
+            longitude: 120.8079,
+            elevationM: 561,
+            position: 2,
+            distanceM: 3131,
+          },
+        ],
+      },
+    };
+    files.set('batulao/pack.json', JSON.stringify(legacyPack));
+    files.set('batulao/map.pmtiles', 'bytes');
+
+    const pack = await store.getPack('batulao');
+    assert.ok(pack);
+    assert.equal(pack.waypoints[0].note, undefined);
+    assert.equal(pack.passages[0].asOf, undefined);
+    assert.ok(waterWaypointCaution(pack.waypoints[0], 'en', exploreStrings.en));
+    assert.ok(waterWaypointCaution(pack.waypoints[0], 'fil', exploreStrings.fil));
+    assert.equal(localizedPlaceName(pack.waypoints[0], 'fil'), 'Spring east of Camp 1');
+  });
+
+  test('a forced swap failure during a pack update leaves the old map intact and readable', async () => {
+    const v1 = destination({ packVersion: 1, mapPath: 'batulao-v1.pmtiles' });
+    const v2 = destination({ packVersion: 2, mapPath: 'batulao-v2.pmtiles' });
+    const { api, files } = fakeFiles({
+      sizes: {
+        'https://maps.test/batulao-v1.pmtiles': 4000,
+        'https://maps.test/batulao-v2.pmtiles': 4000,
+      },
+    });
+    let currentDest = v1;
+    const { catalog } = fakeCatalog({ batulao: v1 });
+    const dynamicCatalog: Catalog = {
+      ...catalog,
+      async fetchContent(id) {
+        return fakeCatalog({ [id]: currentDest }).catalog.fetchContent(id);
+      },
+    };
+    const store = createPackStore({ files: api, catalog: dynamicCatalog, now: NOW });
+
+    // Initial install of v1 succeeds.
+    const installed = await store.downloadPack(v1);
+    assert.equal(installed.destination.packVersion, 1);
+    const v1MapBefore = files.get('batulao/map.pmtiles');
+    assert.ok(v1MapBefore);
+
+    // Force move('.incoming-batulao', 'batulao') to fail on v2 update.
+    const realMove = api.move.bind(api);
+    api.move = async (from, to) => {
+      if (from === '.incoming-batulao' && to === 'batulao') {
+        throw new Error('ENOSPC: rename failed');
+      }
+      return realMove(from, to);
+    };
+
+    currentDest = v2;
+    await assert.rejects(store.downloadPack(v2), /rename failed/);
+
+    // Old v1 pack and its map file must still open intact.
+    const afterFailure = await store.getPack('batulao');
+    assert.ok(afterFailure);
+    assert.equal(afterFailure.destination.packVersion, 1);
+    assert.equal(files.get('batulao/map.pmtiles'), v1MapBefore);
+    assert.equal(files.has('.backup-batulao/pack.json'), false);
+    assert.equal(files.has('.incoming-batulao/pack.json'), false);
+  });
+
+  test('waterWaypointBadges strips OSM jargon and returns compact chips in EN and FIL', () => {
+    const offPath = {
+      type: 'water' as const,
+      note: 'OSM natural=spring, off the path. Reported seasonal and not reliably safe: treat or filter before drinking.',
+    };
+    const besideCamp = {
+      type: 'water' as const,
+      note: 'OSM natural=spring beside Camp 1. Reported seasonal and not reliably safe: treat or filter before drinking.',
+    };
+    const legacy = { type: 'water' as const, note: undefined };
+    const camp = { type: 'campsite' as const, note: 'OSM tourism=camp_site' };
+
+    assert.deepEqual(waterWaypointBadges(offPath, 'en', exploreStrings.en), {
+      treatLabel: 'Treat water',
+      seasonalLabel: 'Seasonal',
+      locationHint: 'Off the path',
+    });
+    assert.deepEqual(waterWaypointBadges(besideCamp, 'fil', exploreStrings.fil), {
+      treatLabel: 'Salain muna',
+      seasonalLabel: 'Pana-panahon',
+      locationHint: 'Katabi ng Camp 1',
+    });
+    assert.deepEqual(waterWaypointBadges(legacy, 'en', exploreStrings.en), {
+      treatLabel: 'Treat water',
+      seasonalLabel: null,
+      locationHint: null,
+    });
+    assert.equal(waterWaypointBadges(camp, 'en', exploreStrings.en), null);
+    assert.equal(extractWaterLocationHint('Reported seasonal and untreated.', 'en'), null);
+    assert.doesNotMatch(waterWaypointCaution(offPath, 'en', exploreStrings.en) ?? '', /OSM natural=/i);
   });
 });

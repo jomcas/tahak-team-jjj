@@ -1,27 +1,26 @@
-import type { ComponentProps } from 'react';
-import type MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-
 import type shellStrings from '../i18n/shell.strings';
 import type { TabId } from '../modules';
-
-type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
+import type { TahakIconName } from '../theme/TahakIcon';
 
 export type TabDefinition = {
   id: TabId;
   labelKey: keyof typeof shellStrings.en;
-  icon: IconName;
+  icon: TahakIconName;
 };
 
-// The four bottom tabs, in order (docs/plan.md, U2). The shell owns these; modules only fill them.
+// The five bottom tabs, in order (docs/plan.md, U2). The shell owns these; modules only fill them.
 export const TABS: readonly TabDefinition[] = [
-  { id: 'explore', labelKey: 'tabExplore', icon: 'compass-outline' },
-  { id: 'hike', labelKey: 'tabHike', icon: 'map-marker-path' },
-  { id: 'ask', labelKey: 'tabAsk', icon: 'message-outline' },
-  { id: 'guides', labelKey: 'tabGuides', icon: 'book-open-page-variant-outline' },
+  { id: 'explore', labelKey: 'tabExplore', icon: 'explore' },
+  { id: 'hike', labelKey: 'tabHike', icon: 'hike' },
+  { id: 'ask', labelKey: 'tabAsk', icon: 'ask' },
+  { id: 'guides', labelKey: 'tabGuides', icon: 'guides' },
+  { id: 'profile', labelKey: 'tabProfile', icon: 'profile' },
 ];
 
 /** Route params for the tab navigator: one route per tab, named by its TabId. */
-export type TabParamList = Record<TabId, undefined>;
+export type TabParamList = Record<Exclude<TabId, 'explore'>, undefined> & {
+  explore: { firstHikes: number } | undefined;
+};
 
 export function tabDefinition(id: TabId): TabDefinition {
   const tab = TABS.find((candidate) => candidate.id === id);

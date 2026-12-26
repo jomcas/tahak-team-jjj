@@ -1,16 +1,30 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useEffect, useReducer, useState } from 'react';
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useStrings, useTheme } from '../../settings/preferences';
 import { textStyles } from '../../theme/typography';
+import { copyToClipboard } from './clipboard';
 import { fireFlare, setStrobeBrightness, stopFlare, useFlareState } from './flareStore';
 import { IDLE, holdProgress, stepHold } from './gesture';
+import {
+  buildSmsUri,
+  confirmedLocalNumbers,
+  formatSosCardText,
+  type SosPositionView,
+} from './sosPosition';
 import { strobeHalfPeriodMs } from './strobe';
 import flareStrings from './strings';
+import { useSosPosition } from './useSosPosition';
 
 type Strings = Record<keyof typeof flareStrings.en, string>;
+
+function fill(template: string, values: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (match, key: string) =>
+    key in values ? String(values[key]) : match,
+  );
+}
 
 // The top Emergency Guides, opened through the Guides module's deep link (tahak://guides/<id>)
 // so this module never imports the Guides module's code (ADR 0001, ADR 0003).
@@ -35,6 +49,7 @@ const TICK_MS = 50;
 export function FlareScreen({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { active } = useFlareState();
   const s = useStrings(flareStrings);
+  const sos = useSosPosition(visible);
 
   const openGuide = (id: string) => {
     onClose();
@@ -51,15 +66,36 @@ export function FlareScreen({ visible, onClose }: { visible: boolean; onClose: (
       onRequestClose={active ? stopFlare : onClose}
     >
       {active ? (
-        <ActiveFlare s={s} openGuide={openGuide} />
+        <ActiveFlare s={s} openGuide={openGuide} view={sos.view} />
       ) : (
-        <IdleFlare s={s} onClose={onClose} openGuide={openGuide} />
+        <IdleFlare
+          s={s}
+          onClose={onClose}
+          openGuide={openGuide}
+          view={sos.view}
+          destinationId={sos.activeDestinationId}
+          destinationName={sos.activeDestinationName}
+        />
       )}
     </Modal>
   );
 }
 
-function IdleFlare({ s, onClose, openGuide }: { s: Strings; onClose: () => void; openGuide: (id: string) => void }) {
+function IdleFlare({
+  s,
+  onClose,
+  openGuide,
+  view,
+  destinationId,
+  destinationName,
+}: {
+  s: Strings;
+  onClose: () => void;
+  openGuide: (id: string) => void;
+  view: SosPositionView;
+  destinationId: string | null;
+  destinationName: string | null;
+}) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   return (
@@ -83,8 +119,9 @@ function IdleFlare({ s, onClose, openGuide }: { s: Strings; onClose: () => void;
         </View>
         <Text style={[textStyles.body, { color: colors.muted }]}>{s.intro}</Text>
         <HoldToFire s={s} />
+        <PositionCard s={s} view={view} />
+        <EmergencyNumbers s={s} destinationId={destinationId} destinationName={destinationName} />
         <GuideLinks s={s} openGuide={openGuide} />
-        <EmergencyNumber s={s} />
       </ScrollView>
     </View>
   );
@@ -144,10 +181,19 @@ function HoldToFire({ s }: { s: Strings }) {
   );
 }
 
-function ActiveFlare({ s, openGuide }: { s: Strings; openGuide: (id: string) => void }) {
+function ActiveFlare({
+  s,
+  openGuide,
+  view,
+}: {
+  s: Strings;
+  openGuide: (id: string) => void;
+  view: SosPositionView;
+}) {
   const { colors } = useTheme();
   const { torch } = useFlareState();
   const insets = useSafeAreaInsets();
+  const card = formatSosCardText(view, s);
   return (
     <View style={styles.fill}>
       <Strobe />
@@ -162,6 +208,31 @@ function ActiveFlare({ s, openGuide }: { s: Strings; openGuide: (id: string) => 
         </Text>
         <Text style={[textStyles.body, { color: colors.muted }]}>{torch ? s.activeTorch : s.activeNoTorch}</Text>
         <Text style={[textStyles.body, { color: colors.muted }]}>{s.activeSound}</Text>
+        {view.status === 'fix' ? (
+          <View
+            style={[
+              styles.compactPosition,
+              {
+                backgroundColor: view.stale ? colors.butter : colors.page,
+                borderColor: view.stale ? colors.butter : colors.line,
+              },
+            ]}
+          >
+            <Text
+              selectable
+              style={[
+                textStyles.bodyStrong,
+                styles.tabular,
+                { color: view.stale ? colors.onButter : colors.ink },
+              ]}
+            >
+              {view.coordsText}
+            </Text>
+            <Text style={[textStyles.label, { color: view.stale ? colors.onButter : colors.muted }]}>
+              {card.metaLine}
+            </Text>
+          </View>
+        ) : null}
         <Pressable
           accessibilityRole="button"
           onPress={stopFlare}
@@ -173,6 +244,207 @@ function ActiveFlare({ s, openGuide }: { s: Strings; openGuide: (id: string) => 
         <GuideLinks s={s} openGuide={openGuide} compact />
         <EmergencyNumber s={s} />
       </View>
+    </View>
+  );
+}
+
+/**
+ * Your position card for rescuers: coordinates, accuracy, age (turns amber after 2 minutes),
+ * Trail and nearest Waypoint, with Copy and Text it. Never shows or copies simulated positions.
+ */
+function PositionCard({ s, view }: { s: Strings; view: SosPositionView }) {
+  const { colors } = useTheme();
+  const [copied, setCopied] = useState(false);
+  const card = formatSosCardText(view, s);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2400);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  const handleCopy = async () => {
+    if (!card.copyText) return;
+    const result = await copyToClipboard(card.copyText).catch(() => null);
+    if (result === 'copied') setCopied(true);
+  };
+
+  const handleText = async () => {
+    if (!card.copyText) return;
+    const uri = buildSmsUri(card.copyText, Platform.OS);
+    try {
+      await Linking.openURL(uri);
+    } catch {
+      await Share.share({ message: card.copyText }).catch(() => undefined);
+    }
+  };
+
+  const stale = view.status === 'fix' && view.stale;
+
+  return (
+    <View style={styles.section}>
+      <Text accessibilityRole="header" style={[textStyles.labelStrong, { color: colors.muted }]}>
+        {s.positionHeading}
+      </Text>
+      <View
+        style={[
+          styles.positionCard,
+          {
+            backgroundColor: stale ? colors.butter : colors.surface,
+            borderColor: stale ? colors.butter : colors.line,
+          },
+        ]}
+      >
+        {view.status === 'none' ? (
+          <View style={styles.positionBlock}>
+            <Text style={[textStyles.bodyStrong, { color: colors.ink }]}>{s.noPositionTitle}</Text>
+            <Text style={[textStyles.body, { color: colors.muted }]}>
+              {view.simulatedBlocked ? s.simulatedBlockedBody : s.noPositionBody}
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.positionBlock}>
+            <Text
+              selectable
+              style={[
+                textStyles.title,
+                styles.tabular,
+                { color: stale ? colors.onButter : colors.ink },
+              ]}
+            >
+              {view.coordsText}
+            </Text>
+            <View style={styles.metaRow}>
+              {stale ? (
+                <MaterialCommunityIcons name="clock-alert-outline" size={16} color={colors.onButter} />
+              ) : null}
+              <Text
+                style={[
+                  stale ? textStyles.labelStrong : textStyles.label,
+                  styles.flex,
+                  { color: stale ? colors.onButter : colors.muted },
+                ]}
+              >
+                {card.metaLine}
+              </Text>
+            </View>
+          </View>
+        )}
+
+        {card.trailLine || card.waypointLine ? (
+          <View style={styles.positionBlock}>
+            {card.trailLine ? (
+              <Text style={[textStyles.bodyStrong, { color: stale ? colors.onButter : colors.ink }]}>
+                {card.trailLine}
+              </Text>
+            ) : null}
+            {card.waypointLine ? (
+              <Text style={[textStyles.body, { color: stale ? colors.onButter : colors.muted }]}>
+                {card.waypointLine}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+
+        {card.copyText ? (
+          <>
+            <View style={styles.actionRow}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void handleCopy()}
+                style={({ pressed }) => [
+                  styles.positionButton,
+                  {
+                    backgroundColor: stale ? colors.onButter : colors.tint,
+                    opacity: pressed ? 0.8 : 1,
+                  },
+                ]}
+              >
+                <MaterialCommunityIcons
+                  name={copied ? 'check' : 'content-copy'}
+                  size={18}
+                  color={stale ? colors.butter : colors.onTint}
+                />
+                <Text style={[textStyles.bodyStrong, { color: stale ? colors.butter : colors.onTint }]}>
+                  {copied ? s.copiedPosition : s.copyPosition}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void handleText()}
+                style={({ pressed }) => [
+                  styles.positionButton,
+                  {
+                    backgroundColor: stale ? colors.onButter : colors.tint,
+                    opacity: pressed ? 0.8 : 1,
+                  },
+                ]}
+              >
+                <MaterialCommunityIcons
+                  name="message-text-outline"
+                  size={18}
+                  color={stale ? colors.butter : colors.onTint}
+                />
+                <Text style={[textStyles.bodyStrong, { color: stale ? colors.butter : colors.onTint }]}>
+                  {s.textPosition}
+                </Text>
+              </Pressable>
+            </View>
+            <Text style={[textStyles.label, { color: stale ? colors.onButter : colors.muted }]}>
+              {s.signalRequiredNote}
+            </Text>
+          </>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function EmergencyNumbers({
+  s,
+  destinationId,
+  destinationName,
+}: {
+  s: Strings;
+  destinationId: string | null;
+  destinationName: string | null;
+}) {
+  const { colors } = useTheme();
+  const localNumbers = confirmedLocalNumbers(destinationId);
+  return (
+    <View style={styles.section}>
+      <EmergencyNumber s={s} />
+      {localNumbers.length > 0 ? (
+        <View style={styles.rows}>
+          <Text style={[textStyles.labelStrong, { color: colors.muted }]}>{s.localNumbersHeading}</Text>
+          {localNumbers.map((contact) => (
+            <Pressable
+              key={contact.number}
+              accessibilityRole="button"
+              onPress={() => Linking.openURL(`tel:${contact.number.replace(/[^0-9+]/g, '')}`).catch(() => undefined)}
+              style={({ pressed }) => [
+                styles.row,
+                { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.75 : 1 },
+              ]}
+            >
+              <MaterialCommunityIcons name="phone-outline" size={20} color={colors.primary} />
+              <View style={styles.flex}>
+                <Text style={[textStyles.bodyStrong, styles.tabular, { color: colors.ink }]}>{contact.number}</Text>
+                <Text style={[textStyles.label, { color: colors.muted }]}>
+                  {fill(s.localNumberAsOf, { office: contact.office, date: contact.asOf })}
+                </Text>
+              </View>
+              <MaterialCommunityIcons name="chevron-right" size={20} color={colors.muted} />
+            </Pressable>
+          ))}
+        </View>
+      ) : (
+        <Text style={[textStyles.label, { color: colors.muted }]}>
+          {destinationName
+            ? fill(s.noLocalNumbersForDest, { destination: destinationName })
+            : s.noLocalNumbersGeneric}
+        </Text>
+      )}
     </View>
   );
 }
@@ -319,5 +591,43 @@ const styles = StyleSheet.create({
     minHeight: 64,
     borderRadius: 16,
     marginVertical: 4,
+  },
+  positionCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 14,
+    gap: 10,
+  },
+  compactPosition: {
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 2,
+  },
+  positionBlock: {
+    gap: 3,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  actionRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  positionButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 46,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+  },
+  tabular: {
+    fontVariant: ['tabular-nums'],
   },
 });

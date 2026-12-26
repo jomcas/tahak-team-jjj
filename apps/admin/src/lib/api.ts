@@ -4,8 +4,8 @@
 
 import { createClient, type PostgrestError } from '@supabase/supabase-js';
 import { buildPublishPayload, mapPathFor, packSnapshot, type PackSnapshot } from './publish';
-import type { DestinationRow, PackContent, PassageRow, TrailRow, WaypointRow } from './types';
-import type { DestinationValues, PassageValues, TrailValues } from './validate';
+import type { DestinationRow, MountainRow, PackContent, PassageRow, TrailRow, WaypointRow } from './types';
+import type { DestinationValues, MountainValues, PassageValues, TrailValues } from './validate';
 import { planWaypointSave } from './waypoints';
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -62,6 +62,50 @@ export async function listDestinations(): Promise<DestinationRow[]> {
   const { data, error } = await supabase.from('destinations').select('*').order('name');
   if (error) fail(error);
   return data as DestinationRow[];
+}
+
+const MOUNTAIN_PAGE_SIZE = 1000;
+const MOUNTAIN_MAX_PAGES = 20;
+
+/**
+ * Lists every mountain in public.mountains (paginated past PostgREST's 1,000-row cap).
+ * Returns null if the mountains migration has not been applied yet on the database.
+ */
+export async function listMountains(): Promise<MountainRow[] | null> {
+  const all: MountainRow[] = [];
+  for (let page = 0; page < MOUNTAIN_MAX_PAGES; page++) {
+    const from = page * MOUNTAIN_PAGE_SIZE;
+    const to = from + MOUNTAIN_PAGE_SIZE - 1;
+    const { data, error } = await supabase.from('mountains').select('*').order('name').range(from, to);
+    if (error) {
+      if (error.code === 'PGRST205' || error.code === '42P01') return null;
+      fail(error);
+    }
+    const rows = (data ?? []) as MountainRow[];
+    all.push(...rows);
+    if (rows.length < MOUNTAIN_PAGE_SIZE) break;
+  }
+  return all;
+}
+
+export async function saveMountain(values: MountainValues, isNew: boolean): Promise<MountainRow> {
+  const row = { ...values, updated_at: now() };
+  const { data, error } = isNew
+    ? await supabase.from('mountains').insert(row).select()
+    : await supabase.from('mountains').update(row).eq('id', values.id).select();
+  if (error) fail(error);
+  return expectRows(data, 'Mountain')[0] as MountainRow;
+}
+
+/** Links a mountain to its newly created Destination Pack and marks its level as 'trail'. */
+export async function linkMountainToDestination(mountainId: string, destinationId: string): Promise<void> {
+  const { data, error } = await supabase
+    .from('mountains')
+    .update({ destination_id: destinationId, level: 'trail', updated_at: now() })
+    .eq('id', mountainId)
+    .select('id');
+  if (error) fail(error);
+  expectRows(data, 'Mountain');
 }
 
 /** Everything in a Destination Pack, read the same way the phone reads it. */

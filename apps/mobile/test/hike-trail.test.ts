@@ -68,7 +68,7 @@ const east = prepareTrail(EAST_LINE)!;
 /** The first Batulao Trail in the seed, with the length the seed gives for it. */
 function seedTrail(): { trail: PreparedTrail; seedLengthM: number } {
   const sql = readFileSync(join(import.meta.dirname, '..', '..', '..', 'supabase', 'seed', 'batulao.sql'), 'utf8');
-  const [, length, json] = sql.match(/, (\d+(?:\.\d+)?),\s*'(\{"type":"LineString"[^']+)'/)!;
+  const [, length, json] = sql.match(/, (\d+(?:\.\d+)?), \d+,\s*'(\{"type":"LineString"[^']+)'/)!;
   return { trail: prepareTrail(JSON.parse(json).coordinates)!, seedLengthM: Number(length) };
 }
 const { trail: batulao, seedLengthM: batulaoSeedLengthM } = seedTrail();

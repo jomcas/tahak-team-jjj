@@ -1,0 +1,1682 @@
+{
+  "387": {
+    "mapPath": "387-v1.pmtiles",
+    "mapBytes": 599668,
+    "trails": [
+      {
+        "id": "387-mt-387-trail-3-2-km",
+        "name": "Mt. 387 Trail (3.2 km)",
+        "nameFil": "Mt. 387 Trail (3.2 km)",
+        "distanceM": 3186,
+        "ascentM": 474,
+        "descentMinutes": 137
+      },
+      {
+        "id": "387-mt-387-trail-4-3-km",
+        "name": "Mt. 387 Trail (4.3 km)",
+        "nameFil": "Mt. 387 Trail (4.3 km)",
+        "distanceM": 4265,
+        "ascentM": 475,
+        "descentMinutes": 200
+      }
+    ]
+  },
+  "amuyao": {
+    "mapPath": "amuyao-v1.pmtiles",
+    "mapBytes": 924822,
+    "trails": [
+      {
+        "id": "amuyao-barlig-cambulo-batad-amuyao-traverse",
+        "name": "Barlig - Cambulo - Batad Amuyao Traverse",
+        "nameFil": "Barlig - Cambulo - Batad Amuyao Traverse",
+        "distanceM": 5636,
+        "ascentM": 1213,
+        "descentMinutes": 292
+      },
+      {
+        "id": "amuyao-cambulo-village-trail",
+        "name": "Cambulo Village Trail",
+        "nameFil": "Cambulo Village Trail",
+        "distanceM": 11308,
+        "ascentM": 2078,
+        "descentMinutes": 600
+      },
+      {
+        "id": "amuyao-pula-trail",
+        "name": "Pula Trail",
+        "nameFil": "Pula Trail",
+        "distanceM": 18350,
+        "ascentM": 1961,
+        "descentMinutes": 857
+      }
+    ]
+  },
+  "anggas-peak": {
+    "mapPath": "anggas-peak-v1.pmtiles",
+    "mapBytes": 823087,
+    "trails": [
+      {
+        "id": "anggas-peak-anggas-peak-trail-1-1-km",
+        "name": "Anggas Peak Trail (1.1 km)",
+        "nameFil": "Anggas Peak Trail (1.1 km)",
+        "distanceM": 1061,
+        "ascentM": 195,
+        "descentMinutes": 51
+      },
+      {
+        "id": "anggas-peak-anggas-peak-trail-1-2-km",
+        "name": "Anggas Peak Trail (1.2 km)",
+        "nameFil": "Anggas Peak Trail (1.2 km)",
+        "distanceM": 1202,
+        "ascentM": 208,
+        "descentMinutes": 52
+      }
+    ]
+  },
+  "apo": {
+    "mapPath": "apo-v1.pmtiles",
+    "mapBytes": 1382168,
+    "trails": [
+      {
+        "id": "apo-kapatagan-trail",
+        "name": "Kapatagan Trail",
+        "nameFil": "Kapatagan Trail",
+        "distanceM": 6683,
+        "ascentM": 1315,
+        "descentMinutes": 346
+      },
+      {
+        "id": "apo-santa-cruz-trail",
+        "name": "Santa Cruz Trail",
+        "nameFil": "Santa Cruz Trail",
+        "distanceM": 6851,
+        "ascentM": 1679,
+        "descentMinutes": 362
+      },
+      {
+        "id": "apo-kidapawan-trail",
+        "name": "Kidapawan Trail",
+        "nameFil": "Kidapawan Trail",
+        "distanceM": 8353,
+        "ascentM": 2512,
+        "descentMinutes": 470
+      }
+    ]
+  },
+  "arayat": {
+    "mapPath": "arayat-v1.pmtiles",
+    "mapBytes": 1778550,
+    "trails": [
+      {
+        "id": "arayat-arayat-north-peak-trail",
+        "name": "Arayat North Peak Trail",
+        "nameFil": "Arayat North Peak Trail",
+        "distanceM": 3811,
+        "ascentM": 785,
+        "descentMinutes": 195
+      },
+      {
+        "id": "arayat-arayat-bano-trail",
+        "name": "Arayat Baño Trail",
+        "nameFil": "Arayat Baño Trail",
+        "distanceM": 4132,
+        "ascentM": 878,
+        "descentMinutes": 214
+      }
+    ]
+  },
+  "bagtik-peak": {
+    "mapPath": "bagtik-peak-v1.pmtiles",
+    "mapBytes": 735719,
+    "trails": [
+      {
+        "id": "bagtik-peak-bagtik-peak-trail",
+        "name": "Bagtik Peak Trail",
+        "nameFil": "Bagtik Peak Trail",
+        "distanceM": 1789,
+        "ascentM": 105,
+        "descentMinutes": 77
+      }
+    ]
+  },
+  "balagbag": {
+    "mapPath": "balagbag-v1.pmtiles",
+    "mapBytes": 753576,
+    "trails": [
+      {
+        "id": "balagbag-main-trail",
+        "name": "Main Trail",
+        "nameFil": "Main Trail",
+        "distanceM": 617,
+        "ascentM": 55,
+        "descentMinutes": 60
+      }
+    ]
+  },
+  "balingkilat": {
+    "mapPath": "balingkilat-v1.pmtiles",
+    "mapBytes": 1682181,
+    "trails": [
+      {
+        "id": "balingkilat-balingkilat-trail-4-4-km",
+        "name": "Balingkilat Trail (4.4 km)",
+        "nameFil": "Balingkilat Trail (4.4 km)",
+        "distanceM": 4409,
+        "ascentM": 1046,
+        "descentMinutes": 271
+      },
+      {
+        "id": "balingkilat-balingkilat-trail-5-2-km",
+        "name": "Balingkilat Trail (5.2 km)",
+        "nameFil": "Balingkilat Trail (5.2 km)",
+        "distanceM": 5205,
+        "ascentM": 1044,
+        "descentMinutes": 239
+      }
+    ]
+  },
+  "bantay-lakay": {
+    "mapPath": "bantay-lakay-v1.pmtiles",
+    "mapBytes": 1603135,
+    "trails": [
+      {
+        "id": "bantay-lakay-lakay-baket-trail",
+        "name": "Lakay - Baket Trail",
+        "nameFil": "Lakay - Baket Trail",
+        "distanceM": 4914,
+        "ascentM": 772,
+        "descentMinutes": 218
+      },
+      {
+        "id": "bantay-lakay-bantay-lakay-trail",
+        "name": "Bantay Lakay Trail",
+        "nameFil": "Bantay Lakay Trail",
+        "distanceM": 6370,
+        "ascentM": 939,
+        "descentMinutes": 283
+      }
+    ]
+  },
+  "batong-baket": {
+    "mapPath": "batong-baket-v1.pmtiles",
+    "mapBytes": 1141721,
+    "trails": [
+      {
+        "id": "batong-baket-lakay-baket-trail",
+        "name": "Lakay - Baket Trail",
+        "nameFil": "Lakay - Baket Trail",
+        "distanceM": 3732,
+        "ascentM": 605,
+        "descentMinutes": 161
+      },
+      {
+        "id": "batong-baket-baguio-village-to-batong-baket-campsite",
+        "name": "Baguio Village to Batong Baket Campsite",
+        "nameFil": "Baguio Village to Batong Baket Campsite",
+        "distanceM": 4553,
+        "ascentM": 528,
+        "descentMinutes": 200
+      }
+    ]
+  },
+  "bilbogan": {
+    "mapPath": "bilbogan-v1.pmtiles",
+    "mapBytes": 572392,
+    "trails": [
+      {
+        "id": "bilbogan-mt-bilbogan-trail",
+        "name": "Mt. Bilbogan Trail",
+        "nameFil": "Mt. Bilbogan Trail",
+        "distanceM": 2265,
+        "ascentM": 692,
+        "descentMinutes": 129
+      }
+    ]
+  },
+  "binicayan": {
+    "mapPath": "binicayan-v1.pmtiles",
+    "mapBytes": 1050416,
+    "trails": [
+      {
+        "id": "binicayan-binicayan-trail",
+        "name": "Binicayan Trail",
+        "nameFil": "Binicayan Trail",
+        "distanceM": 471,
+        "ascentM": 166,
+        "descentMinutes": 32
+      }
+    ]
+  },
+  "buga": {
+    "mapPath": "buga-v1.pmtiles",
+    "mapBytes": 699663,
+    "trails": [
+      {
+        "id": "buga-kibungan-hiking-trail-2-9-km",
+        "name": "Kibungan Hiking Trail (2.9 km)",
+        "nameFil": "Kibungan Hiking Trail (2.9 km)",
+        "distanceM": 2852,
+        "ascentM": 632,
+        "descentMinutes": 154
+      },
+      {
+        "id": "buga-kibungan-hiking-trail-5-1-km",
+        "name": "Kibungan Hiking Trail (5.1 km)",
+        "nameFil": "Kibungan Hiking Trail (5.1 km)",
+        "distanceM": 5096,
+        "ascentM": 146,
+        "descentMinutes": 253
+      },
+      {
+        "id": "buga-kibungan-cross-country-trail",
+        "name": "Kibungan Cross Country Trail",
+        "nameFil": "Kibungan Cross Country Trail",
+        "distanceM": 10555,
+        "ascentM": 1204,
+        "descentMinutes": 558
+      }
+    ]
+  },
+  "campagao-peak": {
+    "mapPath": "campagao-peak-v1.pmtiles",
+    "mapBytes": 1086843,
+    "trails": [
+      {
+        "id": "campagao-peak-campagao-trail",
+        "name": "Campagao Trail",
+        "nameFil": "Campagao Trail",
+        "distanceM": 3083,
+        "ascentM": 263,
+        "descentMinutes": 132
+      }
+    ]
+  },
+  "daguldul": {
+    "mapPath": "daguldul-v1.pmtiles",
+    "mapBytes": 620420,
+    "trails": [
+      {
+        "id": "daguldul-mt-daguldul-trail",
+        "name": "Mt. Daguldul Trail",
+        "nameFil": "Mt. Daguldul Trail",
+        "distanceM": 3833,
+        "ascentM": 643,
+        "descentMinutes": 168
+      }
+    ]
+  },
+  "dinor": {
+    "mapPath": "dinor-v1.pmtiles",
+    "mapBytes": 781112,
+    "trails": [
+      {
+        "id": "dinor-mt-dinor-trail",
+        "name": "Mt. Dinor Trail",
+        "nameFil": "Mt. Dinor Trail",
+        "distanceM": 4754,
+        "ascentM": 898,
+        "descentMinutes": 221
+      }
+    ]
+  },
+  "dulang-dulang": {
+    "mapPath": "dulang-dulang-v1.pmtiles",
+    "mapBytes": 864846,
+    "trails": [
+      {
+        "id": "dulang-dulang-dulang-dulang-lantapan-trail",
+        "name": "Dulang-Dulang Lantapan Trail",
+        "nameFil": "Dulang-Dulang Lantapan Trail",
+        "distanceM": 5499,
+        "ascentM": 1240,
+        "descentMinutes": 253
+      },
+      {
+        "id": "dulang-dulang-mt-kitanglad-intavas-trail",
+        "name": "Mt. Kitanglad Intavas Trail",
+        "nameFil": "Mt. Kitanglad Intavas Trail",
+        "distanceM": 8418,
+        "ascentM": 1647,
+        "descentMinutes": 481
+      }
+    ]
+  },
+  "gola": {
+    "mapPath": "gola-v1.pmtiles",
+    "mapBytes": 703888,
+    "trails": [
+      {
+        "id": "gola-mt-manalmon-trail",
+        "name": "Mt. Manalmon Trail",
+        "nameFil": "Mt. Manalmon Trail",
+        "distanceM": 2291,
+        "ascentM": 141,
+        "descentMinutes": 99
+      }
+    ]
+  },
+  "guinsiba": {
+    "mapPath": "guinsiba-v1.pmtiles",
+    "mapBytes": 541854,
+    "trails": [
+      {
+        "id": "guinsiba-mt-guinsiba-steps",
+        "name": "Mt. Guinsiba Steps",
+        "nameFil": "Mt. Guinsiba Steps",
+        "distanceM": 450,
+        "ascentM": 137,
+        "descentMinutes": 27
+      }
+    ]
+  },
+  "guiting-guiting": {
+    "mapPath": "guiting-guiting-v1.pmtiles",
+    "mapBytes": 663604,
+    "trails": [
+      {
+        "id": "guiting-guiting-guiting-guiting-olango-trail",
+        "name": "Guiting-Guiting Olango Trail",
+        "nameFil": "Guiting-Guiting Olango Trail",
+        "distanceM": 8555,
+        "ascentM": 2047,
+        "descentMinutes": 516
+      },
+      {
+        "id": "guiting-guiting-guiting-guiting-tampayan-trail",
+        "name": "Guiting-Guiting Tampayan Trail",
+        "nameFil": "Guiting-Guiting Tampayan Trail",
+        "distanceM": 8765,
+        "ascentM": 2075,
+        "descentMinutes": 482
+      }
+    ]
+  },
+  "gulugod-baboy": {
+    "mapPath": "gulugod-baboy-v1.pmtiles",
+    "mapBytes": 674531,
+    "trails": [
+      {
+        "id": "gulugod-baboy-gulugod-baboy-hiking-trail",
+        "name": "Gulugod Baboy Hiking Trail",
+        "nameFil": "Gulugod Baboy Hiking Trail",
+        "distanceM": 967,
+        "ascentM": 215,
+        "descentMinutes": 46
+      }
+    ]
+  },
+  "halcon": {
+    "mapPath": "halcon-v1.pmtiles",
+    "mapBytes": 716869,
+    "trails": [
+      {
+        "id": "halcon-mt-halcon-trail",
+        "name": "Mt. Halcon Trail",
+        "nameFil": "Mt. Halcon Trail",
+        "distanceM": 13124,
+        "ascentM": 2843,
+        "descentMinutes": 723
+      }
+    ]
+  },
+  "isarog": {
+    "mapPath": "isarog-v1.pmtiles",
+    "mapBytes": 736151,
+    "trails": [
+      {
+        "id": "isarog-mt-isarog-trail",
+        "name": "Mt. Isarog Trail",
+        "nameFil": "Mt. Isarog Trail",
+        "distanceM": 4717,
+        "ascentM": 1447,
+        "descentMinutes": 288
+      }
+    ]
+  },
+  "kalatungan": {
+    "mapPath": "kalatungan-v1.pmtiles",
+    "mapBytes": 825832,
+    "trails": [
+      {
+        "id": "kalatungan-mt-kalatungan-trail",
+        "name": "Mt. Kalatungan Trail",
+        "nameFil": "Mt. Kalatungan Trail",
+        "distanceM": 8659,
+        "ascentM": 1666,
+        "descentMinutes": 450
+      }
+    ]
+  },
+  "kalawitan": {
+    "mapPath": "kalawitan-v1.pmtiles",
+    "mapBytes": 850546,
+    "trails": [
+      {
+        "id": "kalawitan-mt-kalawitan-trail",
+        "name": "Mt. Kalawitan Trail",
+        "nameFil": "Mt. Kalawitan Trail",
+        "distanceM": 12282,
+        "ascentM": 2317,
+        "descentMinutes": 595
+      }
+    ]
+  },
+  "kalisungan": {
+    "mapPath": "kalisungan-v1.pmtiles",
+    "mapBytes": 980271,
+    "trails": [
+      {
+        "id": "kalisungan-kalisungan-trail",
+        "name": "Kalisungan Trail",
+        "nameFil": "Kalisungan Trail",
+        "distanceM": 2635,
+        "ascentM": 596,
+        "descentMinutes": 125
+      }
+    ]
+  },
+  "kalugong": {
+    "mapPath": "kalugong-v1.pmtiles",
+    "mapBytes": 1988659,
+    "trails": [
+      {
+        "id": "kalugong-mt-kalugong-trail",
+        "name": "Mt. Kalugong Trail",
+        "nameFil": "Mt. Kalugong Trail",
+        "distanceM": 1064,
+        "ascentM": 10,
+        "descentMinutes": 46
+      }
+    ]
+  },
+  "kapihan-peak": {
+    "mapPath": "kapihan-peak-v1.pmtiles",
+    "mapBytes": 541123,
+    "trails": [
+      {
+        "id": "kapihan-peak-kapihan-bagsic-trail",
+        "name": "Kapihan-Bagsic Trail",
+        "nameFil": "Kapihan-Bagsic Trail",
+        "distanceM": 1064,
+        "ascentM": 163,
+        "descentMinutes": 48
+      }
+    ]
+  },
+  "kappugan": {
+    "mapPath": "kappugan-v1.pmtiles",
+    "mapBytes": 737226,
+    "trails": [
+      {
+        "id": "kappugan-kappugan-trail",
+        "name": "Kappugan Trail",
+        "nameFil": "Kappugan Trail",
+        "distanceM": 1489,
+        "ascentM": 303,
+        "descentMinutes": 69
+      }
+    ]
+  },
+  "kibonaan": {
+    "mapPath": "kibonaan-v1.pmtiles",
+    "mapBytes": 873955,
+    "trails": [
+      {
+        "id": "kibonaan-mt-kibonaan-trail",
+        "name": "Mt. Kibonaan Trail",
+        "nameFil": "Mt. Kibonaan Trail",
+        "distanceM": 4331,
+        "ascentM": 376,
+        "descentMinutes": 186
+      }
+    ]
+  },
+  "kilakiron": {
+    "mapPath": "kilakiron-v1.pmtiles",
+    "mapBytes": 830650,
+    "trails": [
+      {
+        "id": "kilakiron-mt-kilakiron-trail",
+        "name": "Mt. Kilakiron Trail",
+        "nameFil": "Mt. Kilakiron Trail",
+        "distanceM": 8173,
+        "ascentM": 1180,
+        "descentMinutes": 402
+      }
+    ]
+  },
+  "kitanglad": {
+    "mapPath": "kitanglad-v1.pmtiles",
+    "mapBytes": 864846,
+    "trails": [
+      {
+        "id": "kitanglad-mt-kitanglad-intavas-trail",
+        "name": "Mt. Kitanglad Intavas Trail",
+        "nameFil": "Mt. Kitanglad Intavas Trail",
+        "distanceM": 4623,
+        "ascentM": 1166,
+        "descentMinutes": 223
+      },
+      {
+        "id": "kitanglad-dulang-dulang-lantapan-trail",
+        "name": "Dulang-Dulang Lantapan Trail",
+        "nameFil": "Dulang-Dulang Lantapan Trail",
+        "distanceM": 9294,
+        "ascentM": 1669,
+        "descentMinutes": 506
+      }
+    ]
+  },
+  "lab": {
+    "mapPath": "lab-v1.pmtiles",
+    "mapBytes": 666491,
+    "trails": [
+      {
+        "id": "lab-mt-lab-trail",
+        "name": "Mt. Lab Trail",
+        "nameFil": "Mt. Lab Trail",
+        "distanceM": 925,
+        "ascentM": 144,
+        "descentMinutes": 40
+      }
+    ]
+  },
+  "lanaya": {
+    "mapPath": "lanaya-v1.pmtiles",
+    "mapBytes": 578394,
+    "trails": [
+      {
+        "id": "lanaya-mt-lanaya-lumpan-trail",
+        "name": "Mt. Lanaya Lumpan Trail",
+        "nameFil": "Mt. Lanaya Lumpan Trail",
+        "distanceM": 1501,
+        "ascentM": 171,
+        "descentMinutes": 65
+      },
+      {
+        "id": "lanaya-mt-lanaya-legaspi-trail",
+        "name": "Mt. Lanaya Legaspi Trail",
+        "nameFil": "Mt. Lanaya Legaspi Trail",
+        "distanceM": 1699,
+        "ascentM": 366,
+        "descentMinutes": 86
+      }
+    ]
+  },
+  "linabo-peak": {
+    "mapPath": "linabo-peak-v1.pmtiles",
+    "mapBytes": 1216425,
+    "trails": [
+      {
+        "id": "linabo-peak-3-003-steps-to-linabo-peak",
+        "name": "3,003 Steps to Linabo Peak",
+        "nameFil": "3,003 Steps to Linabo Peak",
+        "distanceM": 1620,
+        "ascentM": 439,
+        "descentMinutes": 86
+      }
+    ]
+  },
+  "loay": {
+    "mapPath": "loay-v1.pmtiles",
+    "mapBytes": 936355,
+    "trails": [
+      {
+        "id": "loay-mt-loay-trail-2-7-km",
+        "name": "Mt. Loay Trail (2.7 km)",
+        "nameFil": "Mt. Loay Trail (2.7 km)",
+        "distanceM": 2715,
+        "ascentM": 715,
+        "descentMinutes": 156
+      },
+      {
+        "id": "loay-mt-loay-trail-2-9-km",
+        "name": "Mt. Loay Trail (2.9 km)",
+        "nameFil": "Mt. Loay Trail (2.9 km)",
+        "distanceM": 2861,
+        "ascentM": 731,
+        "descentMinutes": 138
+      },
+      {
+        "id": "loay-mt-loay-trail-3-3-km",
+        "name": "Mt. Loay Trail (3.3 km)",
+        "nameFil": "Mt. Loay Trail (3.3 km)",
+        "distanceM": 3279,
+        "ascentM": 727,
+        "descentMinutes": 155
+      }
+    ]
+  },
+  "lumandong": {
+    "mapPath": "lumandong-v1.pmtiles",
+    "mapBytes": 525696,
+    "trails": [
+      {
+        "id": "lumandong-mt-lumandong-trail",
+        "name": "Mt. Lumandong Trail",
+        "nameFil": "Mt. Lumandong Trail",
+        "distanceM": 1099,
+        "ascentM": 275,
+        "descentMinutes": 62
+      },
+      {
+        "id": "lumandong-limon-mount-lumandong-path",
+        "name": "Limon – Mount Lumandong Path",
+        "nameFil": "Limon – Mount Lumandong Path",
+        "distanceM": 2352,
+        "ascentM": 332,
+        "descentMinutes": 102
+      }
+    ]
+  },
+  "mabilog": {
+    "mapPath": "mabilog-v1.pmtiles",
+    "mapBytes": 1314246,
+    "trails": [
+      {
+        "id": "mabilog-mt-mabilog-traverse-trail",
+        "name": "Mt. Mabilog Traverse Trail",
+        "nameFil": "Mt. Mabilog Traverse Trail",
+        "distanceM": 2406,
+        "ascentM": 223,
+        "descentMinutes": 104
+      },
+      {
+        "id": "mabilog-mt-mabilog-trail",
+        "name": "Mt. Mabilog Trail",
+        "nameFil": "Mt. Mabilog Trail",
+        "distanceM": 2671,
+        "ascentM": 247,
+        "descentMinutes": 116
+      }
+    ]
+  },
+  "madja-as": {
+    "mapPath": "madja-as-v1.pmtiles",
+    "mapBytes": 755206,
+    "trails": [
+      {
+        "id": "madja-as-hangod-tubig-trail",
+        "name": "Hangod Tubig Trail",
+        "nameFil": "Hangod Tubig Trail",
+        "distanceM": 9562,
+        "ascentM": 1993,
+        "descentMinutes": 469
+      },
+      {
+        "id": "madja-as-mt-madja-as-trail",
+        "name": "Mt. Madja'as Trail",
+        "nameFil": "Mt. Madja'as Trail",
+        "distanceM": 8843,
+        "ascentM": 2072,
+        "descentMinutes": 512
+      }
+    ]
+  },
+  "magarwak": {
+    "mapPath": "magarwak-v1.pmtiles",
+    "mapBytes": 604622,
+    "trails": [
+      {
+        "id": "magarwak-magarwak-trail",
+        "name": "Magarwak Trail",
+        "nameFil": "Magarwak Trail",
+        "distanceM": 1466,
+        "ascentM": 192,
+        "descentMinutes": 63
+      }
+    ]
+  },
+  "magdiwata": {
+    "mapPath": "magdiwata-v1.pmtiles",
+    "mapBytes": 811221,
+    "trails": [
+      {
+        "id": "magdiwata-mt-magdiwata-trail-1-9-km",
+        "name": "Mt. Magdiwata Trail (1.9 km)",
+        "nameFil": "Mt. Magdiwata Trail (1.9 km)",
+        "distanceM": 1858,
+        "ascentM": 368,
+        "descentMinutes": 95
+      },
+      {
+        "id": "magdiwata-mt-magdiwata-trail-4-6-km",
+        "name": "Mt. Magdiwata Trail (4.6 km)",
+        "nameFil": "Mt. Magdiwata Trail (4.6 km)",
+        "distanceM": 4566,
+        "ascentM": 493,
+        "descentMinutes": 197
+      }
+    ]
+  },
+  "mago-peak": {
+    "mapPath": "mago-peak-v1.pmtiles",
+    "mapBytes": 741080,
+    "trails": [
+      {
+        "id": "mago-peak-mago-peak-trail",
+        "name": "Mago Peak Trail",
+        "nameFil": "Mago Peak Trail",
+        "distanceM": 2383,
+        "ascentM": 207,
+        "descentMinutes": 103
+      }
+    ]
+  },
+  "malipunyo": {
+    "mapPath": "malipunyo-v1.pmtiles",
+    "mapBytes": 2251404,
+    "trails": [
+      {
+        "id": "malipunyo-malipunyo-trail",
+        "name": "Malipunyo Trail",
+        "nameFil": "Malipunyo Trail",
+        "distanceM": 3594,
+        "ascentM": 561,
+        "descentMinutes": 163
+      },
+      {
+        "id": "malipunyo-atisan-trail",
+        "name": "Atisan Trail",
+        "nameFil": "Atisan Trail",
+        "distanceM": 5446,
+        "ascentM": 714,
+        "descentMinutes": 246
+      },
+      {
+        "id": "malipunyo-san-antonio-to-mount-malipunyo-trail",
+        "name": "San Antonio to Mount Malipunyo Trail",
+        "nameFil": "San Antonio to Mount Malipunyo Trail",
+        "distanceM": 6042,
+        "ascentM": 803,
+        "descentMinutes": 263
+      }
+    ]
+  },
+  "manabu": {
+    "mapPath": "manabu-v1.pmtiles",
+    "mapBytes": 1704976,
+    "trails": [
+      {
+        "id": "manabu-manabu-trail",
+        "name": "Manabu Trail",
+        "nameFil": "Manabu Trail",
+        "distanceM": 2372,
+        "ascentM": 344,
+        "descentMinutes": 110
+      },
+      {
+        "id": "manabu-alaminos-to-mount-manabu-trail",
+        "name": "Alaminos to Mount Manabu Trail",
+        "nameFil": "Alaminos to Mount Manabu Trail",
+        "distanceM": 4934,
+        "ascentM": 573,
+        "descentMinutes": 219
+      },
+      {
+        "id": "manabu-manabu-malipunyo-trail",
+        "name": "Manabu - Malipunyo Trail",
+        "nameFil": "Manabu - Malipunyo Trail",
+        "distanceM": 5039,
+        "ascentM": 432,
+        "descentMinutes": 217
+      }
+    ]
+  },
+  "manalmon": {
+    "mapPath": "manalmon-v1.pmtiles",
+    "mapBytes": 718247,
+    "trails": [
+      {
+        "id": "manalmon-mt-manalmon-trail",
+        "name": "Mt. Manalmon Trail",
+        "nameFil": "Mt. Manalmon Trail",
+        "distanceM": 1917,
+        "ascentM": 126,
+        "descentMinutes": 84
+      }
+    ]
+  },
+  "manghilao": {
+    "mapPath": "manghilao-v1.pmtiles",
+    "mapBytes": 728748,
+    "trails": [
+      {
+        "id": "manghilao-mt-manghilao-trail",
+        "name": "Mt. Manghilao Trail",
+        "nameFil": "Mt. Manghilao Trail",
+        "distanceM": 1036,
+        "ascentM": 160,
+        "descentMinutes": 45
+      }
+    ]
+  },
+  "mapait": {
+    "mapPath": "mapait-v1.pmtiles",
+    "mapBytes": 742241,
+    "trails": [
+      {
+        "id": "mapait-mt-mapait-trail",
+        "name": "Mt. Mapait Trail",
+        "nameFil": "Mt. Mapait Trail",
+        "distanceM": 1941,
+        "ascentM": 243,
+        "descentMinutes": 96
+      }
+    ]
+  },
+  "marami": {
+    "mapPath": "marami-v1.pmtiles",
+    "mapBytes": 1145820,
+    "trails": [
+      {
+        "id": "marami-mt-marami-trail-nuestra-senora",
+        "name": "Mt. Marami Trail (Nuestra Señora)",
+        "nameFil": "Mt. Marami Trail (Nuestra Señora)",
+        "distanceM": 7786,
+        "ascentM": 488,
+        "descentMinutes": 334
+      }
+    ]
+  },
+  "masaraga": {
+    "mapPath": "masaraga-v1.pmtiles",
+    "mapBytes": 744036,
+    "trails": [
+      {
+        "id": "masaraga-mt-masaraga-trail",
+        "name": "Mt. Masaraga Trail",
+        "nameFil": "Mt. Masaraga Trail",
+        "distanceM": 1911,
+        "ascentM": 811,
+        "descentMinutes": 210
+      }
+    ]
+  },
+  "mayapay": {
+    "mapPath": "mayapay-v1.pmtiles",
+    "mapBytes": 816611,
+    "trails": [
+      {
+        "id": "mayapay-mt-maiyapay-trail",
+        "name": "Mt. Maiyapay Trail",
+        "nameFil": "Mt. Maiyapay Trail",
+        "distanceM": 2462,
+        "ascentM": 314,
+        "descentMinutes": 113
+      }
+    ]
+  },
+  "mingan": {
+    "mapPath": "mingan-v1.pmtiles",
+    "mapBytes": 847485,
+    "trails": [
+      {
+        "id": "mingan-mingan-traverse-trail",
+        "name": "Mingan Traverse Trail",
+        "nameFil": "Mingan Traverse Trail",
+        "distanceM": 8984,
+        "ascentM": 1741,
+        "descentMinutes": 484
+      },
+      {
+        "id": "mingan-mingan-trail",
+        "name": "Mingan Trail",
+        "nameFil": "Mingan Trail",
+        "distanceM": 12420,
+        "ascentM": 1956,
+        "descentMinutes": 588
+      }
+    ]
+  },
+  "nangtud": {
+    "mapPath": "nangtud-v1.pmtiles",
+    "mapBytes": 677645,
+    "trails": [
+      {
+        "id": "nangtud-mt-nangtud-trail",
+        "name": "Mt. Nangtud Trail",
+        "nameFil": "Mt. Nangtud Trail",
+        "distanceM": 15726,
+        "ascentM": 2247,
+        "descentMinutes": 794
+      }
+    ]
+  },
+  "napulak": {
+    "mapPath": "napulak-v1.pmtiles",
+    "mapBytes": 714397,
+    "trails": [
+      {
+        "id": "napulak-napulak-hiking-trail-2-9-km",
+        "name": "Napulak Hiking Trail (2.9 km)",
+        "nameFil": "Napulak Hiking Trail (2.9 km)",
+        "distanceM": 2894,
+        "ascentM": 819,
+        "descentMinutes": 152
+      },
+      {
+        "id": "napulak-napulak-hiking-trail-5-5-km",
+        "name": "Napulak Hiking Trail (5.5 km)",
+        "nameFil": "Napulak Hiking Trail (5.5 km)",
+        "distanceM": 5467,
+        "ascentM": 885,
+        "descentMinutes": 250
+      }
+    ]
+  },
+  "napulauan": {
+    "mapPath": "napulauan-v1.pmtiles",
+    "mapBytes": 1004563,
+    "trails": [
+      {
+        "id": "napulauan-mt-napulauan-traverse-trail-5-4-km",
+        "name": "Mt. Napulauan Traverse Trail (5.4 km)",
+        "nameFil": "Mt. Napulauan Traverse Trail (5.4 km)",
+        "distanceM": 5422,
+        "ascentM": 1496,
+        "descentMinutes": 285
+      },
+      {
+        "id": "napulauan-mt-napulauan-traverse-trail-8-7-km",
+        "name": "Mt. Napulauan Traverse Trail (8.7 km)",
+        "nameFil": "Mt. Napulauan Traverse Trail (8.7 km)",
+        "distanceM": 8684,
+        "ascentM": 1593,
+        "descentMinutes": 391
+      }
+    ]
+  },
+  "natib": {
+    "mapPath": "natib-v1.pmtiles",
+    "mapBytes": 763281,
+    "trails": [
+      {
+        "id": "natib-natib-trail-5-6-km",
+        "name": "Natib Trail (5.6 km)",
+        "nameFil": "Natib Trail (5.6 km)",
+        "distanceM": 5592,
+        "ascentM": 765,
+        "descentMinutes": 261
+      },
+      {
+        "id": "natib-natib-trail-from-mount-natib-orani",
+        "name": "Natib Trail from Mount Natib Orani",
+        "nameFil": "Natib Trail from Mount Natib Orani",
+        "distanceM": 7406,
+        "ascentM": 848,
+        "descentMinutes": 359
+      }
+    ]
+  },
+  "naupa": {
+    "mapPath": "naupa-v1.pmtiles",
+    "mapBytes": 1069219,
+    "trails": [
+      {
+        "id": "naupa-mt-naupa-trail",
+        "name": "Mt. Naupa Trail",
+        "nameFil": "Mt. Naupa Trail",
+        "distanceM": 1605,
+        "ascentM": 242,
+        "descentMinutes": 70
+      }
+    ]
+  },
+  "ope": {
+    "mapPath": "ope-v1.pmtiles",
+    "mapBytes": 524791,
+    "trails": [
+      {
+        "id": "ope-mt-ope-trail",
+        "name": "Mt. Ope Trail",
+        "nameFil": "Mt. Ope Trail",
+        "distanceM": 927,
+        "ascentM": 127,
+        "descentMinutes": 40
+      }
+    ]
+  },
+  "osmena-peak": {
+    "mapPath": "osmena-peak-v1.pmtiles",
+    "mapBytes": 668599,
+    "trails": [
+      {
+        "id": "osmena-peak-osmena-peak-trail-0-5-km",
+        "name": "Osmeña Peak Trail (0.5 km)",
+        "nameFil": "Osmeña Peak Trail (0.5 km)",
+        "distanceM": 509,
+        "ascentM": 76,
+        "descentMinutes": 22
+      },
+      {
+        "id": "osmena-peak-osmena-peak-trail-0-8-km",
+        "name": "Osmeña Peak Trail (0.8 km)",
+        "nameFil": "Osmeña Peak Trail (0.8 km)",
+        "distanceM": 807,
+        "ascentM": 74,
+        "descentMinutes": 35
+      }
+    ]
+  },
+  "pack": {
+    "mapPath": "pack-v1.pmtiles",
+    "mapBytes": 780621,
+    "trails": [
+      {
+        "id": "pack-purgatory-trail-0-6-km",
+        "name": "Purgatory Trail (0.6 km)",
+        "nameFil": "Purgatory Trail (0.6 km)",
+        "distanceM": 604,
+        "ascentM": 101,
+        "descentMinutes": 27
+      },
+      {
+        "id": "pack-purgatory-trail-14-2-km",
+        "name": "Purgatory Trail (14.2 km)",
+        "nameFil": "Purgatory Trail (14.2 km)",
+        "distanceM": 14179,
+        "ascentM": 1165,
+        "descentMinutes": 614
+      }
+    ]
+  },
+  "pandadagsaan": {
+    "mapPath": "pandadagsaan-v1.pmtiles",
+    "mapBytes": 757253,
+    "trails": [
+      {
+        "id": "pandadagsaan-pandadagsaan-trail",
+        "name": "Pandadagsaan Trail",
+        "nameFil": "Pandadagsaan Trail",
+        "distanceM": 6357,
+        "ascentM": 1695,
+        "descentMinutes": 402
+      }
+    ]
+  },
+  "pauadan": {
+    "mapPath": "pauadan-v1.pmtiles",
+    "mapBytes": 780621,
+    "trails": [
+      {
+        "id": "pauadan-purgatory-trail-5-6-km",
+        "name": "Purgatory Trail (5.6 km)",
+        "nameFil": "Purgatory Trail (5.6 km)",
+        "distanceM": 5570,
+        "ascentM": 858,
+        "descentMinutes": 242
+      },
+      {
+        "id": "pauadan-purgatory-trail-9-2-km",
+        "name": "Purgatory Trail (9.2 km)",
+        "nameFil": "Purgatory Trail (9.2 km)",
+        "distanceM": 9212,
+        "ascentM": 455,
+        "descentMinutes": 396
+      }
+    ]
+  },
+  "pinagbanderahan": {
+    "mapPath": "pinagbanderahan-v1.pmtiles",
+    "mapBytes": 650315,
+    "trails": [
+      {
+        "id": "pinagbanderahan-pinagbanderahan-trail",
+        "name": "Pinagbanderahan Trail",
+        "nameFil": "Pinagbanderahan Trail",
+        "distanceM": 1775,
+        "ascentM": 129,
+        "descentMinutes": 77
+      }
+    ]
+  },
+  "pinayun-an-peak": {
+    "mapPath": "pinayun-an-peak-v1.pmtiles",
+    "mapBytes": 554826,
+    "trails": [
+      {
+        "id": "pinayun-an-peak-pinayun-an-peak-trail",
+        "name": "Pinayun-an Peak Trail",
+        "nameFil": "Pinayun-an Peak Trail",
+        "distanceM": 1151,
+        "ascentM": 215,
+        "descentMinutes": 50
+      }
+    ]
+  },
+  "pulot-itaas": {
+    "mapPath": "pulot-itaas-v1.pmtiles",
+    "mapBytes": 765788,
+    "trails": [
+      {
+        "id": "pulot-itaas-mt-pulot-trail",
+        "name": "Mt. Pulot Trail",
+        "nameFil": "Mt. Pulot Trail",
+        "distanceM": 2256,
+        "ascentM": 457,
+        "descentMinutes": 110
+      }
+    ]
+  },
+  "pundaquit": {
+    "mapPath": "pundaquit-v1.pmtiles",
+    "mapBytes": 1095376,
+    "trails": [
+      {
+        "id": "pundaquit-pundaquit-anawangin-trail",
+        "name": "Pundaquit - Anawangin Trail",
+        "nameFil": "Pundaquit - Anawangin Trail",
+        "distanceM": 2632,
+        "ascentM": 622,
+        "descentMinutes": 126
+      }
+    ]
+  },
+  "purgatory": {
+    "mapPath": "purgatory-v1.pmtiles",
+    "mapBytes": 780621,
+    "trails": [
+      {
+        "id": "purgatory-purgatory-trail-3-3-km",
+        "name": "Purgatory Trail (3.3 km)",
+        "nameFil": "Purgatory Trail (3.3 km)",
+        "distanceM": 3303,
+        "ascentM": 116,
+        "descentMinutes": 143
+      },
+      {
+        "id": "purgatory-purgatory-trail-11-5-km",
+        "name": "Purgatory Trail (11.5 km)",
+        "nameFil": "Purgatory Trail (11.5 km)",
+        "distanceM": 11480,
+        "ascentM": 969,
+        "descentMinutes": 499
+      }
+    ]
+  },
+  "romelo": {
+    "mapPath": "romelo-v1.pmtiles",
+    "mapBytes": 944234,
+    "trails": [
+      {
+        "id": "romelo-main-trail",
+        "name": "Main Trail",
+        "nameFil": "Main Trail",
+        "distanceM": 1250,
+        "ascentM": 216,
+        "descentMinutes": 90
+      }
+    ]
+  },
+  "sembrano": {
+    "mapPath": "sembrano-v1.pmtiles",
+    "mapBytes": 769873,
+    "trails": [
+      {
+        "id": "sembrano-sembrano-trail",
+        "name": "Sembrano Trail",
+        "nameFil": "Sembrano Trail",
+        "distanceM": 2947,
+        "ascentM": 564,
+        "descentMinutes": 143
+      }
+    ]
+  },
+  "sicapoo": {
+    "mapPath": "sicapoo-v1.pmtiles",
+    "mapBytes": 866180,
+    "trails": [
+      {
+        "id": "sicapoo-sicapoo-river-trail",
+        "name": "Sicapoo River Trail",
+        "nameFil": "Sicapoo River Trail",
+        "distanceM": 19558,
+        "ascentM": 2381,
+        "descentMinutes": 892
+      }
+    ]
+  },
+  "simagaysay": {
+    "mapPath": "simagaysay-v1.pmtiles",
+    "mapBytes": 725075,
+    "trails": [
+      {
+        "id": "simagaysay-sicapoo-forested-trail",
+        "name": "Sicapoo Forested Trail",
+        "nameFil": "Sicapoo Forested Trail",
+        "distanceM": 7246,
+        "ascentM": 1236,
+        "descentMinutes": 336
+      },
+      {
+        "id": "simagaysay-sicapoo-river-trail",
+        "name": "Sicapoo River Trail",
+        "nameFil": "Sicapoo River Trail",
+        "distanceM": 16784,
+        "ascentM": 1608,
+        "descentMinutes": 795
+      }
+    ]
+  },
+  "tabayoc": {
+    "mapPath": "tabayoc-v1.pmtiles",
+    "mapBytes": 660539,
+    "trails": [
+      {
+        "id": "tabayoc-mt-tabayoc-trail",
+        "name": "Mt. Tabayoc Trail",
+        "nameFil": "Mt. Tabayoc Trail",
+        "distanceM": 2115,
+        "ascentM": 564,
+        "descentMinutes": 180
+      }
+    ]
+  },
+  "tagapo": {
+    "mapPath": "tagapo-v1.pmtiles",
+    "mapBytes": 883652,
+    "trails": [
+      {
+        "id": "tagapo-mt-tagapo-trail",
+        "name": "Mt. Tagapo Trail",
+        "nameFil": "Mt. Tagapo Trail",
+        "distanceM": 2722,
+        "ascentM": 413,
+        "descentMinutes": 122
+      }
+    ]
+  },
+  "tagpaya": {
+    "mapPath": "tagpaya-v1.pmtiles",
+    "mapBytes": 699663,
+    "trails": [
+      {
+        "id": "tagpaya-kibungan-cross-country-trail",
+        "name": "Kibungan Cross Country Trail",
+        "nameFil": "Kibungan Cross Country Trail",
+        "distanceM": 3210,
+        "ascentM": 144,
+        "descentMinutes": 143
+      },
+      {
+        "id": "tagpaya-kibungan-hiking-trail",
+        "name": "Kibungan Hiking Trail",
+        "nameFil": "Kibungan Hiking Trail",
+        "distanceM": 5382,
+        "ascentM": 1009,
+        "descentMinutes": 275
+      }
+    ]
+  },
+  "tagpew": {
+    "mapPath": "tagpew-v1.pmtiles",
+    "mapBytes": 721179,
+    "trails": [
+      {
+        "id": "tagpew-kibungan-cross-country-trail-1-6-km",
+        "name": "Kibungan Cross Country Trail (1.6 km)",
+        "nameFil": "Kibungan Cross Country Trail (1.6 km)",
+        "distanceM": 1560,
+        "ascentM": 165,
+        "descentMinutes": 69
+      },
+      {
+        "id": "tagpew-kibungan-cross-country-trail-2-7-km",
+        "name": "Kibungan Cross Country Trail (2.7 km)",
+        "nameFil": "Kibungan Cross Country Trail (2.7 km)",
+        "distanceM": 2738,
+        "ascentM": 511,
+        "descentMinutes": 123
+      },
+      {
+        "id": "tagpew-kibungan-cross-country-trail-7-1-km",
+        "name": "Kibungan Cross Country Trail (7.1 km)",
+        "nameFil": "Kibungan Cross Country Trail (7.1 km)",
+        "distanceM": 7055,
+        "ascentM": 1204,
+        "descentMinutes": 333
+      }
+    ]
+  },
+  "talamitam": {
+    "mapPath": "talamitam-v1.pmtiles",
+    "mapBytes": 974803,
+    "trails": [
+      {
+        "id": "talamitam-talamitam-trail-2-5-km",
+        "name": "Talamitam Trail (2.5 km)",
+        "nameFil": "Talamitam Trail (2.5 km)",
+        "distanceM": 2452,
+        "ascentM": 434,
+        "descentMinutes": 111
+      },
+      {
+        "id": "talamitam-talamitam-trail-2-6-km",
+        "name": "Talamitam Trail (2.6 km)",
+        "nameFil": "Talamitam Trail (2.6 km)",
+        "distanceM": 2574,
+        "ascentM": 333,
+        "descentMinutes": 119
+      }
+    ]
+  },
+  "tambuyong": {
+    "mapPath": "tambuyong-v1.pmtiles",
+    "mapBytes": 841264,
+    "trails": [
+      {
+        "id": "tambuyong-mt-tambuyong-trail",
+        "name": "Mt. Tambuyong Trail",
+        "nameFil": "Mt. Tambuyong Trail",
+        "distanceM": 3472,
+        "ascentM": 669,
+        "descentMinutes": 168
+      }
+    ]
+  },
+  "tampurong": {
+    "mapPath": "tampurong-v1.pmtiles",
+    "mapBytes": 832077,
+    "trails": [
+      {
+        "id": "tampurong-main-trail",
+        "name": "Main Trail",
+        "nameFil": "Main Trail",
+        "distanceM": 3582,
+        "ascentM": 578,
+        "descentMinutes": 180
+      }
+    ]
+  },
+  "tapi": {
+    "mapPath": "tapi-v1.pmtiles",
+    "mapBytes": 690280,
+    "trails": [
+      {
+        "id": "tapi-mt-tapi-trail",
+        "name": "Mt. Tapi Trail",
+        "nameFil": "Mt. Tapi Trail",
+        "distanceM": 3116,
+        "ascentM": 474,
+        "descentMinutes": 135
+      }
+    ]
+  },
+  "tapulao": {
+    "mapPath": "tapulao-v1.pmtiles",
+    "mapBytes": 1407084,
+    "trails": [
+      {
+        "id": "tapulao-mt-tapulao-trail",
+        "name": "Mt. Tapulao Trail",
+        "nameFil": "Mt. Tapulao Trail",
+        "distanceM": 11893,
+        "ascentM": 1487,
+        "descentMinutes": 510
+      }
+    ]
+  },
+  "tarak-ridge": {
+    "mapPath": "tarak-ridge-v1.pmtiles",
+    "mapBytes": 812828,
+    "trails": [
+      {
+        "id": "tarak-ridge-tarak-trail",
+        "name": "Tarak Trail",
+        "nameFil": "Tarak Trail",
+        "distanceM": 5832,
+        "ascentM": 727,
+        "descentMinutes": 263
+      }
+    ]
+  },
+  "tayak-hill": {
+    "mapPath": "tayak-hill-v1.pmtiles",
+    "mapBytes": 946377,
+    "trails": [
+      {
+        "id": "tayak-hill-tayak-steps",
+        "name": "Tayak Steps",
+        "nameFil": "Tayak Steps",
+        "distanceM": 506,
+        "ascentM": 63,
+        "descentMinutes": 45
+      }
+    ]
+  },
+  "tenglawan": {
+    "mapPath": "tenglawan-v1.pmtiles",
+    "mapBytes": 636083,
+    "trails": [
+      {
+        "id": "tenglawan-tenglawan-trail-2-7-km",
+        "name": "Tenglawan Trail (2.7 km)",
+        "nameFil": "Tenglawan Trail (2.7 km)",
+        "distanceM": 2656,
+        "ascentM": 420,
+        "descentMinutes": 156
+      },
+      {
+        "id": "tenglawan-tenglawan-trail-3-8-km",
+        "name": "Tenglawan Trail (3.8 km)",
+        "nameFil": "Tenglawan Trail (3.8 km)",
+        "distanceM": 3835,
+        "ascentM": 536,
+        "descentMinutes": 213
+      }
+    ]
+  },
+  "tipolog": {
+    "mapPath": "tipolog-v1.pmtiles",
+    "mapBytes": 878849,
+    "trails": [
+      {
+        "id": "tipolog-mt-tipolog-trail",
+        "name": "Mt. Tipolog Trail",
+        "nameFil": "Mt. Tipolog Trail",
+        "distanceM": 4344,
+        "ascentM": 234,
+        "descentMinutes": 191
+      }
+    ]
+  },
+  "toong": {
+    "mapPath": "toong-v1.pmtiles",
+    "mapBytes": 1305836,
+    "trails": [
+      {
+        "id": "toong-batulao-to-toong",
+        "name": "Batulao to Toong",
+        "nameFil": "Batulao to Toong",
+        "distanceM": 3628,
+        "ascentM": 204,
+        "descentMinutes": 165
+      },
+      {
+        "id": "toong-batulao-tuy-trail",
+        "name": "Batulao Tuy Trail",
+        "nameFil": "Batulao Tuy Trail",
+        "distanceM": 6086,
+        "ascentM": 696,
+        "descentMinutes": 284
+      },
+      {
+        "id": "toong-toong-to-talamitam",
+        "name": "Toong to Talamitam",
+        "nameFil": "Toong to Talamitam",
+        "distanceM": 6215,
+        "ascentM": 572,
+        "descentMinutes": 276
+      }
+    ]
+  },
+  "tuwato": {
+    "mapPath": "tuwato-v1.pmtiles",
+    "mapBytes": 780183,
+    "trails": [
+      {
+        "id": "tuwato-tuwato-trail",
+        "name": "Tuwato Trail",
+        "nameFil": "Tuwato Trail",
+        "distanceM": 8994,
+        "ascentM": 1766,
+        "descentMinutes": 536
+      },
+      {
+        "id": "tuwato-tuwato-traverse-trail",
+        "name": "Tuwato Traverse Trail",
+        "nameFil": "Tuwato Traverse Trail",
+        "distanceM": 9284,
+        "ascentM": 1344,
+        "descentMinutes": 492
+      }
+    ]
+  },
+  "ugis-peak": {
+    "mapPath": "ugis-peak-v1.pmtiles",
+    "mapBytes": 819184,
+    "trails": [
+      {
+        "id": "ugis-peak-ugis-peak-trail",
+        "name": "Ugis Peak Trail",
+        "nameFil": "Ugis Peak Trail",
+        "distanceM": 1522,
+        "ascentM": 410,
+        "descentMinutes": 87
+      }
+    ]
+  },
+  "ugo": {
+    "mapPath": "ugo-v1.pmtiles",
+    "mapBytes": 1146946,
+    "trails": [
+      {
+        "id": "ugo-pangawan-ugo-trail",
+        "name": "Pangawan - Ugo Trail",
+        "nameFil": "Pangawan - Ugo Trail",
+        "distanceM": 3426,
+        "ascentM": 415,
+        "descentMinutes": 152
+      },
+      {
+        "id": "ugo-old-spanish-trail",
+        "name": "Old Spanish Trail",
+        "nameFil": "Old Spanish Trail",
+        "distanceM": 10755,
+        "ascentM": 1184,
+        "descentMinutes": 467
+      },
+      {
+        "id": "ugo-tinongdan-ugo-trail",
+        "name": "Tinongdan - Ugo Trail",
+        "nameFil": "Tinongdan - Ugo Trail",
+        "distanceM": 12160,
+        "ascentM": 1545,
+        "descentMinutes": 531
+      }
+    ]
+  },
+  "yangbew": {
+    "mapPath": "yangbew-v1.pmtiles",
+    "mapBytes": 2760284,
+    "trails": [
+      {
+        "id": "yangbew-mt-jumbo-trail-0-7-km",
+        "name": "Mt. Jumbo Trail (0.7 km)",
+        "nameFil": "Mt. Jumbo Trail (0.7 km)",
+        "distanceM": 700,
+        "ascentM": 53,
+        "descentMinutes": 30
+      },
+      {
+        "id": "yangbew-mt-jumbo-trail-0-8-km",
+        "name": "Mt. Jumbo Trail (0.8 km)",
+        "nameFil": "Mt. Jumbo Trail (0.8 km)",
+        "distanceM": 790,
+        "ascentM": 142,
+        "descentMinutes": 34
+      },
+      {
+        "id": "yangbew-mt-jumbo-trail-1-1-km",
+        "name": "Mt. Jumbo Trail (1.1 km)",
+        "nameFil": "Mt. Jumbo Trail (1.1 km)",
+        "distanceM": 1118,
+        "ascentM": 150,
+        "descentMinutes": 48
+      }
+    ]
+  },
+  "zion": {
+    "mapPath": "zion-v1.pmtiles",
+    "mapBytes": 895179,
+    "trails": [
+      {
+        "id": "zion-new-israel-trail",
+        "name": "New Israel Trail",
+        "nameFil": "New Israel Trail",
+        "distanceM": 9023,
+        "ascentM": 1794,
+        "descentMinutes": 422
+      },
+      {
+        "id": "zion-bansalan-trail",
+        "name": "Bansalan Trail",
+        "nameFil": "Bansalan Trail",
+        "distanceM": 9056,
+        "ascentM": 899,
+        "descentMinutes": 392
+      }
+    ]
+  },
+  "batulao": {
+    "mapPath": "batulao-v2.pmtiles",
+    "mapBytes": 1528056,
+    "trails": [
+      {
+        "id": "batulao-new-trail",
+        "name": "New Trail",
+        "nameFil": "Bagong Trail",
+        "distanceM": 3392,
+        "ascentM": 380,
+        "descentMinutes": null
+      },
+      {
+        "id": "batulao-old-trail",
+        "name": "Old Trail",
+        "nameFil": "Lumang Trail",
+        "distanceM": 4186,
+        "ascentM": 430,
+        "descentMinutes": null
+      }
+    ]
+  },
+  "pulag": {
+    "mapPath": "pulag-v1.pmtiles",
+    "mapBytes": 1469577,
+    "trails": [
+      {
+        "id": "pulag-ambangeg-trail",
+        "name": "Ambangeg Trail",
+        "nameFil": "Ambangeg Trail",
+        "distanceM": 7425,
+        "ascentM": 553,
+        "descentMinutes": null
+      }
+    ]
+  },
+  "ulap": {
+    "mapPath": "ulap-v1.pmtiles",
+    "mapBytes": 1788257,
+    "trails": [
+      {
+        "id": "ulap-eco-trail",
+        "name": "Eco-Trail from Ampucao",
+        "nameFil": "Eco-Trail mula Ampucao",
+        "distanceM": 5086,
+        "ascentM": 620,
+        "descentMinutes": null
+      }
+    ]
+  }
+}

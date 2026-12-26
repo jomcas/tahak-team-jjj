@@ -9,7 +9,7 @@ import { textStyles } from '../theme/typography';
 
 type Option<T extends string> = { value: T; label: string };
 
-function Segmented<T extends string>({
+export function Segmented<T extends string>({
   options,
   selected,
   onSelect,

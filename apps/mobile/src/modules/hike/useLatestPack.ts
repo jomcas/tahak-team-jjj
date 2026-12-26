@@ -34,7 +34,7 @@ export function useLatestPack(): ShownPackState {
   const [packs, setPacks] = useState<DestinationPack[] | null>(null);
   // undefined while the saved choice is still being read.
   const [chosenId, setChosenId] = useState<string | null | undefined>(undefined);
-  const { hike } = useSyncExternalStore(hikeStore.subscribe, hikeStore.getSnapshot);
+  const { hike, pendingMap } = useSyncExternalStore(hikeStore.subscribe, hikeStore.getSnapshot);
   const hikeDestinationId = hike?.destinationId ?? null;
 
   useEffect(() => {
@@ -87,8 +87,8 @@ export function useLatestPack(): ShownPackState {
 
   return useMemo<ShownPackState>(() => {
     if (packs === null || chosenId === undefined) return { status: 'loading' };
-    const pack = pickShownPack(packs, chosenId, hikeDestinationId);
+    const pack = pickShownPack(packs, pendingMap?.destinationId ?? chosenId, hikeDestinationId);
     if (!pack) return { status: 'none' };
     return { status: 'ready', pack, choices: destinationChoices(packs), choose };
-  }, [packs, chosenId, hikeDestinationId, choose]);
+  }, [packs, pendingMap, chosenId, hikeDestinationId, choose]);
 }

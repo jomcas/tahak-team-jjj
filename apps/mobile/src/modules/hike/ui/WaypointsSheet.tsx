@@ -2,9 +2,9 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { useStrings, useTheme } from '../../../settings/preferences';
+import { usePreferences, useStrings, useTheme } from '../../../settings/preferences';
 import { textStyles } from '../../../theme/typography';
-import type { Waypoint } from '../../destination-pack';
+import { localizedPlaceName, waterWaypointBadges, type Waypoint } from '../../destination-pack';
 import { etaText, fill, formatDistance } from '../format';
 import strings from '../strings';
 import type { HikeView, PlacedWaypoint } from '../trail/progress';
@@ -29,6 +29,7 @@ export function WaypointsSheet({
 }) {
   const s = useStrings(strings);
   const { colors } = useTheme();
+  const { language } = usePreferences();
   const rows = useMemo(() => buildWaypointTimeline(placed, view), [placed, view]);
   const elevation = useMemo(() => buildElevationProfile(placed, trailLengthM), [placed, trailLengthM]);
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
@@ -106,6 +107,8 @@ export function WaypointsSheet({
         <View style={styles.timeline}>
           {rows.map((row, index) => {
             const { waypoint } = row.placed;
+            const name = localizedPlaceName(waypoint, language);
+            const badges = waterWaypointBadges(waypoint, language, s);
             const isLast = index === rows.length - 1;
             const isDone = row.status === 'done';
             const isNext = row.status === 'next';
@@ -148,7 +151,7 @@ export function WaypointsSheet({
                 <View style={styles.info}>
                   <View style={styles.infoText}>
                     <Text numberOfLines={2} style={[textStyles.bodyStrong, { color: colors.ink }]}>
-                      {waypoint.name}
+                      {name}
                     </Text>
                     <View style={styles.metaRow}>
                       <View
@@ -169,10 +172,32 @@ export function WaypointsSheet({
                         </Text>
                       </View>
                     </View>
+                    {badges ? (
+                      <View style={styles.badgeRow}>
+                        <View style={[styles.waterPill, { backgroundColor: colors.butter }]}>
+                          <MaterialCommunityIcons name="alert-outline" size={12} color={colors.onButter} />
+                          <Text style={[textStyles.labelStrong, { color: colors.onButter }]}>{badges.treatLabel}</Text>
+                        </View>
+                        {badges.seasonalLabel ? (
+                          <View style={[styles.waterPill, { backgroundColor: colors.butter }]}>
+                            <Text style={[textStyles.labelStrong, { color: colors.onButter }]}>
+                              {badges.seasonalLabel}
+                            </Text>
+                          </View>
+                        ) : null}
+                        {badges.locationHint ? (
+                          <View
+                            style={[styles.waterPillNeutral, { backgroundColor: colors.page, borderColor: colors.line }]}
+                          >
+                            <Text style={[textStyles.label, { color: colors.muted }]}>{badges.locationHint}</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    ) : null}
                   </View>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={fill(s.waypointShowOnMap, { name: waypoint.name })}
+                    accessibilityLabel={fill(s.waypointShowOnMap, { name })}
                     onPress={() => onShowWaypoint(waypoint)}
                     style={({ pressed }) => [
                       styles.mapButton,
@@ -185,6 +210,16 @@ export function WaypointsSheet({
               </View>
             );
           })}
+          {rows.some((r) => r.placed.waypoint.type === 'water') ? (
+            <View style={[styles.waterTrailNote, { backgroundColor: colors.page, borderColor: colors.line }]}>
+              <Text style={[textStyles.label, { color: colors.muted }]}>
+                <Text style={[textStyles.labelStrong, { color: colors.ink }]}>{s.waterTrailNoteTitle} </Text>
+                {rows.some((r) => r.placed.waypoint.type === 'water' && Boolean(r.placed.waypoint.note && /seasonal/i.test(r.placed.waypoint.note)))
+                  ? s.waterTrailNoteSeasonal
+                  : s.waterTrailNoteDefault}
+              </Text>
+            </View>
+          ) : null}
         </View>
       )}
     </ScrollView>
@@ -303,5 +338,33 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 5,
+    marginTop: 4,
+  },
+  waterPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 6,
+  },
+  waterPillNeutral: {
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  waterTrailNote: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    marginTop: 4,
   },
 });

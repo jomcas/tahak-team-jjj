@@ -17,7 +17,7 @@ import type { TabParamList } from './tabs';
 const Tab = createBottomTabNavigator<TabParamList>();
 
 /**
- * The app shell (ADR 0001): owns the four tabs, the header and the SOS control.
+ * The app shell (ADR 0001): owns the five tabs, the header and the SOS control.
  * Tab contents come from the Feature Module registry, never from edits here.
  */
 export function AppShell() {

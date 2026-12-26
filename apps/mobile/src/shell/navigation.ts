@@ -12,6 +12,10 @@ export const navigationRef = createNavigationContainerRef<TabParamList>();
 
 let pendingTab: TabId | null = null;
 
+export function findFirstHike() {
+  navigationRef.navigate('explore', { firstHikes: Date.now() });
+}
+
 export function focusTab(tab: TabId) {
   if (navigationRef.isReady()) navigationRef.navigate(tab);
   else pendingTab = tab;

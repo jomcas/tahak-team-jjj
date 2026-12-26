@@ -65,3 +65,11 @@ export function deleteHikeMedia(key: string) {
     // Already gone.
   }
 }
+
+export function memoryBytes() {
+  try {
+    return memoriesRoot().size ?? 0;
+  } catch {
+    return 0;
+  }
+}

@@ -41,6 +41,7 @@ module.exports = {
         'expo-font',
         {
           fonts: [
+            './assets/TahakIcons.ttf',
             './node_modules/@expo-google-fonts/barlow/400Regular/Barlow_400Regular.ttf',
             './node_modules/@expo-google-fonts/barlow/500Medium/Barlow_500Medium.ttf',
             './node_modules/@expo-google-fonts/barlow/600SemiBold/Barlow_600SemiBold.ttf',

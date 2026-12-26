@@ -4,14 +4,7 @@
 // tests can load it.
 
 import type { Language } from '../../i18n/types';
-import type {
-  Destination,
-  PackContent,
-  ReferencePassage,
-  Trail,
-  Waypoint,
-  WaypointType,
-} from './types';
+import type { Destination, PackContent, ReferencePassage, Trail, Waypoint, WaypointType } from './types';
 
 export type CatalogConfig = {
   /** Project URL, e.g. https://<ref>.supabase.co */
@@ -46,10 +39,13 @@ type DestinationRow = {
   is_placeholder: boolean;
 };
 
-type TrailRow = {
+export type TrailRow = {
+  ascent_m?: number | null;
+  descent_minutes?: number | null;
   id: string;
   destination_id: string;
   name: string;
+  name_fil?: string | null;
   distance_m: number;
   geometry: Trail['geometry'];
 };
@@ -59,6 +55,8 @@ type WaypointRow = {
   trail_id: string;
   type: WaypointType;
   name: string;
+  name_fil?: string | null;
+  note?: string | null;
   latitude: number;
   longitude: number;
   elevation_m: number | null;
@@ -73,6 +71,7 @@ type PassageRow = {
   language: Language;
   text: string;
   source: string;
+  as_of?: string | null;
 };
 
 export function toDestination(row: DestinationRow): Destination {
@@ -97,7 +96,10 @@ export function toTrail(row: TrailRow): Trail {
     id: row.id,
     destinationId: row.destination_id,
     name: row.name,
+    ...(row.name_fil ? { nameFil: row.name_fil } : {}),
     distanceM: row.distance_m,
+    ...(row.ascent_m !== undefined ? { ascentM: row.ascent_m } : {}),
+    ...(row.descent_minutes !== undefined ? { descentMinutes: row.descent_minutes } : {}),
     geometry: row.geometry,
   };
 }
@@ -108,6 +110,8 @@ export function toWaypoint(row: WaypointRow): Waypoint {
     trailId: row.trail_id,
     type: row.type,
     name: row.name,
+    ...(row.name_fil ? { nameFil: row.name_fil } : {}),
+    ...(row.note ? { note: row.note } : {}),
     latitude: row.latitude,
     longitude: row.longitude,
     elevationM: row.elevation_m,
@@ -124,10 +128,11 @@ export function toPassage(row: PassageRow): ReferencePassage {
     language: row.language,
     text: row.text,
     source: row.source,
+    ...(row.as_of ? { asOf: row.as_of } : {}),
   };
 }
 
-export function createCatalog(config: CatalogConfig): Catalog {
+export function createCatalog(config: CatalogConfig) {
   const doFetch = config.fetch ?? fetch;
   const timeoutMs = config.timeoutMs ?? 15000;
   const base = config.url.replace(/\/+$/, '');
@@ -156,12 +161,26 @@ export function createCatalog(config: CatalogConfig): Catalog {
   }
 
   return {
+    async listTrailPreviews() {
+      const { rows } = await get<Omit<TrailRow, 'geometry'>>(
+        'trails?select=id,destination_id,name,name_fil,distance_m,ascent_m,descent_minutes&order=name.asc',
+      );
+      return rows.map((row) => ({
+        id: row.id,
+        destinationId: row.destination_id,
+        name: row.name,
+        nameFil: row.name_fil,
+        distanceM: row.distance_m,
+        ascentM: row.ascent_m,
+        descentMinutes: row.descent_minutes,
+      }));
+    },
     async listDestinations() {
       const { rows } = await get<DestinationRow>('destinations?select=*&order=name.asc');
       return rows.map(toDestination);
     },
 
-    async fetchContent(destinationId) {
+    async fetchContent(destinationId: string) {
       const id = encodeURIComponent(destinationId);
       const [destinations, trails, passages] = await Promise.all([
         get<DestinationRow>(`destinations?select=*&id=eq.${id}`),
@@ -187,7 +206,7 @@ export function createCatalog(config: CatalogConfig): Catalog {
       };
     },
 
-    mapUrl(mapPath) {
+    mapUrl(mapPath: string) {
       return `${base}/storage/v1/object/public/maps/${mapPath.split('/').map(encodeURIComponent).join('/')}`;
     },
   };

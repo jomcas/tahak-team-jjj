@@ -15,3 +15,4 @@ export { default as flare } from './flare';
 export { default as forecast } from './forecast';
 export { default as guides } from './guides';
 export { default as hike } from './hike';
+export { default as profile } from './profile';

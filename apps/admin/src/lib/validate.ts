@@ -3,12 +3,19 @@
 // checks the same rules (supabase/migrations), so these only make the errors readable.
 
 import {
+  ISLAND_GROUPS,
   LANGUAGES,
+  MOUNTAIN_STATUSES,
   WAYPOINT_TYPES,
   type DestinationRow,
+  type IslandGroup,
   type Language,
   type LineString,
+  type MountainLevel,
+  type MountainRow,
+  type MountainStatus,
   type PassageRow,
+  type PublishedHikeFact,
   type TrailRow,
   type WaypointRow,
   type WaypointType,
@@ -133,7 +140,13 @@ export function validateDestination(
 
 // Trails ------------------------------------------------------------------------------------
 
-export type TrailForm = { id: string; name: string; name_fil: string };
+export type TrailForm = {
+  id: string;
+  name: string;
+  name_fil: string;
+  ascent_m?: string;
+  descent_minutes?: string;
+};
 export type TrailValues = Omit<TrailRow, 'updated_at'>;
 
 export function validateTrail(
@@ -145,6 +158,10 @@ export function validateTrail(
   const errors: FieldErrors<TrailForm & { geometry: string }> = {};
   errors.id = checkId(form.id, existingIds);
   errors.name = required(form.name);
+  const ascent = parseOptionalInteger(form.ascent_m ?? '', { min: 0, max: 10000 });
+  const descent = parseOptionalInteger(form.descent_minutes ?? '', { min: 1, max: 1440 });
+  if (typeof ascent === 'string') errors.ascent_m = ascent;
+  if (typeof descent === 'string') errors.descent_minutes = descent;
   if (!line) errors.geometry = 'Upload a GPX file with the Trail.';
   else if (line.geometry.coordinates.length < 2 || line.distanceM <= 0) {
     errors.geometry = 'The Trail needs at least two different points.';
@@ -158,6 +175,8 @@ export function validateTrail(
       name: form.name.trim(),
       name_fil: optional(form.name_fil),
       distance_m: Math.round(line.distanceM),
+      ...(form.ascent_m !== undefined ? { ascent_m: ascent as number | null } : {}),
+      ...(form.descent_minutes !== undefined ? { descent_minutes: descent as number | null } : {}),
       geometry: line.geometry,
     },
   };
@@ -278,6 +297,137 @@ export function validatePassage(
       source: form.source.trim(),
       as_of: optional(form.as_of),
     },
+  };
+}
+
+// Mountains directory -----------------------------------------------------------------------
+
+export type MountainForm = {
+  id: string;
+  name: string;
+  alt_names: string;
+  municipality: string;
+  province: string;
+  region: string;
+  island_group: string;
+  latitude: string;
+  longitude: string;
+  elevation_m: string;
+  status: string;
+  status_note: string;
+  status_source: string;
+  status_as_of: string;
+  sources: string;
+};
+
+export type MountainValues = Omit<MountainRow, 'updated_at'>;
+
+export function mountainForm(row?: MountainRow): MountainForm {
+  return {
+    id: row?.id ?? '',
+    name: row?.name ?? '',
+    alt_names: row?.alt_names?.join(', ') ?? '',
+    municipality: row?.municipality ?? '',
+    province: row?.province ?? '',
+    region: row?.region ?? '',
+    island_group: row?.island_group ?? '',
+    latitude: row?.latitude == null ? '' : String(row.latitude),
+    longitude: row?.longitude == null ? '' : String(row.longitude),
+    elevation_m: row?.elevation_m == null ? '' : String(row.elevation_m),
+    status: row?.status ?? 'not_confirmed',
+    status_note: row?.status_note ?? '',
+    status_source: row?.status_source ?? '',
+    status_as_of: row?.status_as_of ?? '',
+    sources: row?.sources?.join('\n') ?? '',
+  };
+}
+
+function parseOptionalNumber(text: string, { min, max }: { min: number; max: number }): number | null | string {
+  if (!text.trim()) return null;
+  const value = Number(text);
+  if (!Number.isFinite(value)) return 'Enter a number, or leave it empty.';
+  if (value < min || value > max) return `Must be between ${min} and ${max}.`;
+  return value;
+}
+
+export function deriveMountainLevel(destinationId: string | null, published: readonly PublishedHikeFact[]): MountainLevel {
+  if (destinationId) return 'trail';
+  if (published.length > 0) return 'facts';
+  return 'listed';
+}
+
+export function validateMountain(
+  form: MountainForm,
+  published: readonly PublishedHikeFact[],
+  destinationId: string | null,
+  existingIds: ReadonlySet<string> = new Set(),
+): Validated<MountainForm, MountainValues> {
+  const errors: FieldErrors<MountainForm> = {};
+  errors.id = checkId(form.id, existingIds);
+  errors.name = required(form.name);
+  const latitude = parseOptionalNumber(form.latitude, { min: -90, max: 90 });
+  const longitude = parseOptionalNumber(form.longitude, { min: -180, max: 180 });
+  const elevation = parseOptionalInteger(form.elevation_m, { min: -500, max: 9000 });
+  if (typeof latitude === 'string') errors.latitude = latitude;
+  if (typeof longitude === 'string') errors.longitude = longitude;
+  if (typeof elevation === 'string') errors.elevation_m = elevation;
+  if (form.island_group.trim() && !(ISLAND_GROUPS as readonly string[]).includes(form.island_group.trim())) {
+    errors.island_group = 'Pick Luzon, Visayas, or Mindanao.';
+  }
+  if (!(MOUNTAIN_STATUSES as readonly string[]).includes(form.status)) {
+    errors.status = 'Pick not_confirmed, closed, or unclear.';
+  }
+  if (form.status_as_of.trim() && !AS_OF.test(form.status_as_of.trim())) {
+    errors.status_as_of = 'Use YYYY-MM or YYYY-MM-DD.';
+  }
+  if (hasErrors(errors)) return { ok: false, errors: clean(errors) };
+
+  const altNames = form.alt_names
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const sources = form.sources
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  return {
+    ok: true,
+    value: {
+      id: form.id,
+      name: form.name.trim(),
+      alt_names: altNames,
+      latitude: latitude as number | null,
+      longitude: longitude as number | null,
+      elevation_m: elevation as number | null,
+      municipality: optional(form.municipality),
+      province: optional(form.province),
+      region: optional(form.region),
+      island_group: (optional(form.island_group) as IslandGroup | null),
+      level: deriveMountainLevel(destinationId, published),
+      destination_id: destinationId,
+      status: form.status as MountainStatus,
+      status_note: optional(form.status_note),
+      status_source: optional(form.status_source),
+      status_as_of: optional(form.status_as_of),
+      published: [...published],
+      sources,
+    },
+  };
+}
+
+/** Pre-fills a new Destination form when promoting a mountain from the directory. */
+export function destinationFormFromMountain(mountain: MountainRow): DestinationForm {
+  const place = [mountain.municipality, mountain.province].filter(Boolean).join(', ') || mountain.region || '';
+  return {
+    id: mountain.id,
+    name: mountain.name,
+    region: place,
+    summary_en: mountain.status === 'closed' && mountain.status_note ? mountain.status_note : '',
+    summary_fil: '',
+    latitude: mountain.latitude == null ? '' : String(mountain.latitude),
+    longitude: mountain.longitude == null ? '' : String(mountain.longitude),
+    elevation_m: mountain.elevation_m == null ? '' : String(mountain.elevation_m),
   };
 }
 

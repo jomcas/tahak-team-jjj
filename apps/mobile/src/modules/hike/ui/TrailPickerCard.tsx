@@ -9,6 +9,7 @@ import type { Trail } from '../../destination-pack';
 import { fill, formatKm } from '../format';
 import type { DestinationChoice } from '../latestPack';
 import strings from '../strings';
+import { preHikeTrailNotice } from '../trail/trailNotice';
 import { MapSheet } from './MapSheet';
 import { PanelButton } from './parts';
 
@@ -242,6 +243,7 @@ export function TrailPickerCard({
   const s = useStrings(strings);
   const { colors } = useTheme();
   const selected = trails.find((trail) => trail.id === selectedId) ?? null;
+  const trailNotice = preHikeTrailNotice(destinationId, selectedId);
 
   const trailRow = (trail: Trail, radio: boolean) => {
     const isSelected = trail.id === selectedId;
@@ -305,6 +307,15 @@ export function TrailPickerCard({
       {trails.length > 0 ? (
         <View accessibilityRole="radiogroup" style={styles.list}>
           {trails.map((trail) => trailRow(trail, trails.length > 1))}
+        </View>
+      ) : null}
+      {trailNotice === 'ulap_summit_only' ? (
+        <View style={[styles.noticeCard, { backgroundColor: colors.butter }]}>
+          <MaterialCommunityIcons name="alert-outline" size={20} color={colors.onButter} style={styles.noticeIcon} />
+          <View style={styles.grow}>
+            <Text style={[textStyles.labelStrong, { color: colors.onButter }]}>{s.ulapNoticeTitle}</Text>
+            <Text style={[textStyles.label, { color: colors.onButter }]}>{s.ulapNoticeBody}</Text>
+          </View>
         </View>
       ) : null}
       {mode === 'group' ? <GroupNameField name={memberName} onChange={onMemberNameChange} /> : null}
@@ -427,5 +438,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+  },
+  noticeCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 10,
+    borderRadius: 12,
+  },
+  noticeIcon: {
+    marginTop: 1,
   },
 });

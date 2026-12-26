@@ -5,8 +5,9 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { DestinationEditor } from './components/DestinationEditor';
 import { errorMessage, Field, Notice } from './components/Field';
 import { NewDestinationForm } from './components/DestinationDetails';
-import { checkMembership, configError, listDestinations, supabase, type Membership } from './lib/api';
-import type { DestinationRow } from './lib/types';
+import { MountainsDirectory } from './components/MountainsDirectory';
+import { checkMembership, configError, listDestinations, listMountains, supabase, type Membership } from './lib/api';
+import type { DestinationRow, MountainRow } from './lib/types';
 
 export function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -106,13 +107,22 @@ function TeamGate({ session }: { session: Session }) {
 
 function Portal({ email, onSignOut }: { email: string; onSignOut: () => void }) {
   const [destinations, setDestinations] = useState<DestinationRow[] | null>(null);
+  const [mountains, setMountains] = useState<MountainRow[] | null | undefined>(undefined);
+  const [section, setSection] = useState<'destinations' | 'mountains'>('destinations');
   const [selected, setSelected] = useState<string | 'new' | null>(null);
+  const [promoting, setPromoting] = useState<MountainRow | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function refresh(select?: string) {
     try {
-      setDestinations(await listDestinations());
-      if (select) setSelected(select);
+      const [dests, mtns] = await Promise.all([listDestinations(), listMountains()]);
+      setDestinations(dests);
+      setMountains(mtns);
+      if (select) {
+        setSection('destinations');
+        setSelected(select);
+        setPromoting(null);
+      }
     } catch (failure) {
       setError(errorMessage(failure));
     }
@@ -129,6 +139,22 @@ function Portal({ email, onSignOut }: { email: string; onSignOut: () => void }) 
       </header>
       <div className="layout">
         <nav className="sidebar">
+          <div className="actions" style={{ marginTop: 0, marginBottom: 14 }}>
+            <button
+              className={section === 'destinations' ? '' : 'secondary'}
+              style={{ flex: 1, padding: '6px 8px', fontSize: 13 }}
+              onClick={() => setSection('destinations')}
+            >
+              Packs ({destinations?.length ?? '…'})
+            </button>
+            <button
+              className={section === 'mountains' ? '' : 'secondary'}
+              style={{ flex: 1, padding: '6px 8px', fontSize: 13 }}
+              onClick={() => setSection('mountains')}
+            >
+              Mountains{mountains ? ` (${mountains.length})` : ''}
+            </button>
+          </div>
           <h2>Destinations</h2>
           {error ? <Notice tone="caution">{error}</Notice> : null}
           {destinations === null ? <p className="muted">Loading…</p> : null}
@@ -136,8 +162,12 @@ function Portal({ email, onSignOut }: { email: string; onSignOut: () => void }) 
             {destinations?.map((destination) => (
               <li key={destination.id}>
                 <button
-                  className={selected === destination.id ? 'selected' : ''}
-                  onClick={() => setSelected(destination.id)}
+                  className={section === 'destinations' && selected === destination.id ? 'selected' : ''}
+                  onClick={() => {
+                    setSection('destinations');
+                    setSelected(destination.id);
+                    setPromoting(null);
+                  }}
                 >
                   {destination.name}
                   <br />
@@ -148,18 +178,51 @@ function Portal({ email, onSignOut }: { email: string; onSignOut: () => void }) 
               </li>
             ))}
           </ul>
-          <button className="secondary" onClick={() => setSelected('new')}>New Destination</button>
+          <button
+            className="secondary"
+            onClick={() => {
+              setSection('destinations');
+              setPromoting(null);
+              setSelected('new');
+            }}
+          >
+            New Destination
+          </button>
         </nav>
         <main className="main">
-          {selected === 'new' ? (
+          {section === 'mountains' ? (
+            mountains === undefined ? (
+              <p className="muted">Loading mountains…</p>
+            ) : (
+              <MountainsDirectory
+                mountains={mountains}
+                onChanged={() => void refresh()}
+                onOpenDestination={(destId) => {
+                  setSection('destinations');
+                  setSelected(destId);
+                  setPromoting(null);
+                }}
+                onPromote={(mountain) => {
+                  setSection('destinations');
+                  setPromoting(mountain);
+                  setSelected('new');
+                }}
+              />
+            )
+          ) : selected === 'new' ? (
             <NewDestinationForm
+              key={promoting?.id ?? 'blank'}
               takenIds={new Set(destinations?.map((destination) => destination.id))}
+              promotingMountain={promoting}
               onCreated={(id) => void refresh(id)}
             />
           ) : selected ? (
             <DestinationEditor key={selected} destinationId={selected} onChanged={() => void refresh()} />
           ) : (
-            <p className="muted">Pick a Destination to edit its Trails, Waypoints and reference passages, or add a new one.</p>
+            <p className="muted">
+              Pick a Destination to edit its Trails, Waypoints and reference passages, open the Mountains Directory, or
+              add a new one.
+            </p>
           )}
         </main>
       </div>

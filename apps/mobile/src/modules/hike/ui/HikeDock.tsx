@@ -119,7 +119,13 @@ export function HikeDock({
                 {stat.value}
                 {stat.unit ? <Text style={[textStyles.label, { color: colors.muted }]}>{stat.unit}</Text> : null}
               </Text>
-              <Text numberOfLines={1} style={[textStyles.label, styles.statLabel, { color: colors.muted }]}>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+                maxFontSizeMultiplier={1.2}
+                style={[textStyles.label, styles.statLabel, { color: colors.muted }]}
+              >
                 {stat.label}
               </Text>
             </View>

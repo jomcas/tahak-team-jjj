@@ -3,8 +3,8 @@ import type { ComponentProps, ComponentType } from 'react';
 
 import type { Language } from '../i18n/types';
 
-/** The four bottom tabs. The shell owns them; Feature Modules plug screens into them. */
-export type TabId = 'explore' | 'hike' | 'ask' | 'guides';
+/** The five bottom tabs. The shell owns them; Feature Modules plug screens into them. */
+export type TabId = 'explore' | 'hike' | 'ask' | 'guides' | 'profile';
 
 export type HikeMode = 'solo' | 'group';
 

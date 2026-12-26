@@ -1,9 +1,9 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { TahakIcon } from '../theme/TahakIcon';
 import shellStrings from '../i18n/shell.strings';
 import { useStrings, useTheme } from '../settings/preferences';
 import { textStyles } from '../theme/typography';
@@ -11,7 +11,7 @@ import { hikeFrameStore, isHikeImmersive, restoreHike } from './hikeFrame';
 import { TABS } from './tabs';
 
 /**
- * Four bottom tabs. The active tab gets an olive-tint pill with a trail-orange icon (plan U2).
+ * Five bottom tabs. The active tab gets an olive-tint pill with a trail-orange icon (plan U2).
  * Hidden while full-screen Hike mode is open; when minimized mid-Hike, shows a return bar above
  * the tabs so one tap brings Hike mode back.
  */
@@ -43,7 +43,7 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
             { backgroundColor: colors.primary, opacity: pressed ? 0.88 : 1 },
           ]}
         >
-          <MaterialCommunityIcons name="map-marker-path" size={20} color={colors.onPrimary} />
+          <TahakIcon name="route" size={20} color={colors.onPrimary} />
           <Text numberOfLines={1} style={[textStyles.labelStrong, styles.returnText, { color: colors.onPrimary }]}>
             {frame.trailName || s.hikeReturnBar}
           </Text>
@@ -90,7 +90,7 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
                 key={focused ? 'active' : 'idle'}
                 style={[styles.pill, focused && { backgroundColor: colors.tint }]}
               >
-                <MaterialCommunityIcons
+                <TahakIcon
                   name={tab.icon}
                   size={24}
                   color={focused ? colors.trail : colors.muted}
@@ -98,6 +98,7 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
               </View>
               <Text
                 numberOfLines={1}
+                adjustsFontSizeToFit
                 style={
                   focused
                     ? [textStyles.labelStrong, { color: colors.onTint }]
@@ -143,7 +144,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   pill: {
-    width: 60,
+    width: 52,
     height: 32,
     borderRadius: 16,
     alignItems: 'center',

@@ -52,6 +52,7 @@ export type PackStore = {
    * returns the same download.
    */
   downloadPack(destination: Destination): Promise<DestinationPack>;
+  removePack(destinationId:string):Promise<void>;
   /** The current download state. The same object until it changes. */
   getDownloadState(destinationId: string): DownloadState;
   /** Called whenever a download moves on or a pack is added. Returns an unsubscribe. */
@@ -61,6 +62,7 @@ export type PackStore = {
 const PACK_FILE = 'pack.json';
 const MAP_FILE = 'map.pmtiles';
 const INCOMING_PREFIX = '.incoming-';
+const BACKUP_PREFIX = '.backup-';
 /** Bump when pack.json changes shape; packs in an older format read as not downloaded. */
 const PACK_FORMAT = 1;
 const IDLE: DownloadState = { status: 'idle' };
@@ -174,8 +176,29 @@ export function createPackStore(deps: {
       const stored: StoredPack = { format: PACK_FORMAT, downloadedAt: now().toISOString(), content };
       // pack.json goes in last: a folder without it is never read as a pack.
       await files.writeText(`${incoming}/${PACK_FILE}`, JSON.stringify(stored));
-      await files.remove(id);
-      await files.move(incoming, id);
+
+      // Move any existing pack aside first so a failed swap restores it instead of leaving
+      // the hiker with no offline map.
+      const backup = `${BACKUP_PREFIX}${id}`;
+      const existing = (await files.listDirectories('')).includes(id);
+      let backedUp = false;
+      if (existing) {
+        await files.remove(backup);
+        await files.move(id, backup);
+        backedUp = true;
+      }
+      try {
+        await files.move(incoming, id);
+      } catch (swapError) {
+        if (backedUp) {
+          await files.remove(id).catch(() => undefined);
+          await files.move(backup, id).catch(() => undefined);
+        }
+        throw swapError;
+      }
+      if (backedUp) {
+        await files.remove(backup).catch(() => undefined);
+      }
 
       setState(id, IDLE);
       return toPack(id, stored);
@@ -192,9 +215,7 @@ export function createPackStore(deps: {
     async listDownloaded() {
       const names = await files.listDirectories('');
       const packs = await Promise.all(
-        names
-          .filter((name) => !name.startsWith('.') && /^[a-z0-9-]+$/.test(name))
-          .map((name) => readStored(name)),
+        names.filter((name) => !name.startsWith('.') && /^[a-z0-9-]+$/.test(name)).map((name) => readStored(name)),
       );
       return packs
         .flatMap((stored) => (stored ? [stored.content.destination] : []))
@@ -205,6 +226,13 @@ export function createPackStore(deps: {
       const id = checkId(destinationId);
       const stored = await readStored(id);
       return stored ? toPack(id, stored) : null;
+    },
+
+    async removePack(destinationId) {
+      const id = checkId(destinationId);
+      if (running.has(id)) throw Error('Download in progress');
+      await files.remove(id);
+      setState(id, IDLE);
     },
 
     downloadPack(destination) {

@@ -16,12 +16,14 @@ import type { Palette } from '../../../theme/tokens';
 import { textStyles } from '../../../theme/typography';
 import { fill, formatDistance } from '../format';
 import strings from '../strings';
+import type { HikeEnding } from '../trail/ending';
 import type { MilestoneKind } from '../trail/milestones';
 import { formatClock, formatSteps } from '../trail/recording';
 import type { IconName } from './parts';
 
 export type MilestonePayload = {
   kind: MilestoneKind;
+  ending?: HikeEnding;
   trailName: string;
   summitName?: string | null;
   elevationM?: number | null;
@@ -211,18 +213,23 @@ export function MilestoneEffects({
     };
   }, [backdrop, badgeScale, burst, cardOpacity, cardSlide, kind, onDismiss, ring1, ring2, ring3, spin]);
 
+  const summitOnly = kind === 'complete' && milestone.ending === 'summit_reached';
   const kicker =
     kind === 'start'
       ? s.milestoneStartKicker
       : kind === 'summit'
         ? s.milestoneSummitKicker
-        : s.milestoneCompleteKicker;
+        : summitOnly
+          ? s.endingSummitKicker
+          : s.milestoneCompleteKicker;
   const title =
     kind === 'start'
       ? s.milestoneStartTitle
       : kind === 'summit'
         ? s.milestoneSummitTitle
-        : s.milestoneCompleteTitle;
+        : summitOnly
+          ? s.endingSummitTitle
+          : s.milestoneCompleteTitle;
   const body =
     kind === 'start'
       ? fill(s.milestoneStartBody, { trail: milestone.trailName })
@@ -230,13 +237,14 @@ export function MilestoneEffects({
         ? milestone.summitName
           ? fill(s.milestoneSummitBody, { name: milestone.summitName })
           : fill(s.milestoneSummitBodyGeneric, { trail: milestone.trailName })
-        : fill(s.milestoneCompleteBody, { trail: milestone.trailName });
+        : fill(summitOnly ? s.endingSummitBody : s.milestoneCompleteBody, { trail: milestone.trailName });
   const actionLabel =
     kind === 'start'
       ? s.milestoneStartAction
       : kind === 'summit'
         ? s.milestoneSummitAction
         : s.milestoneCompleteAction;
+  const medallionIcon: IconName = summitOnly ? 'flag-variant' : MEDALLION_ICON[kind];
 
   const accentBg = kind === 'summit' ? colors.trail : colors.primary;
   const accentInk = kind === 'summit' ? colors.onDanger : colors.onPrimary;
@@ -372,7 +380,7 @@ export function MilestoneEffects({
             ]}
           >
             <View style={[styles.medallionInner, { backgroundColor: accentBg }]}>
-              <MaterialCommunityIcons name={MEDALLION_ICON[kind]} size={48} color={accentInk} />
+              <MaterialCommunityIcons name={medallionIcon} size={48} color={accentInk} />
             </View>
           </Animated.View>
         </View>
