@@ -5,17 +5,17 @@ Built 25 December 2026 from public data. Batulao, Pulag and Ulap keep their own 
 | Path | What it is |
 |---|---|
 | `catalog.json` | 2,882 mountains: name, place, height, status, published hike facts, sources |
-| `packs/<id>.json` | 89 Destination Packs: 137 Trails, 430 Waypoints, 624 passages in English and Filipino |
-| `maps/` | One offline map per pack, 78 MB in all. Git-ignored. |
+| `packs/<id>.json` | 235 Destination Packs: 363 Trails, 892 Waypoints, 750 passages in English and Filipino |
+| `maps/` | One offline map per pack, 206 MB in all. Git-ignored. |
 | `scripts/validate.py` | Checks all of it. Run it after any change. |
 | `scripts/build_seed.py` | Writes `supabase/seed/mountains.sql` |
 | `scripts/pipeline/` | How the data was made, kept for reference. The scripts expect to run in one working folder. |
 
 ## Levels
 
-- `trail` (92, with the three older packs): has a Destination Pack.
-- `facts` (87): published hike facts, no Trail in Tahak.
-- `listed` (2,703): name and place only. Many are small peaks that nobody may hike.
+- `trail` (238, with the three older packs): has a Destination Pack.
+- `facts` (79): published hike facts, no Trail in Tahak.
+- `listed` (2,565): name and place only. Many are small peaks that nobody may hike.
 
 `status` is `closed` or `unclear` only when a source reports it. **`not_confirmed` does not mean open.**
 

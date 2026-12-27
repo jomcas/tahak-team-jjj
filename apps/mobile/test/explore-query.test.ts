@@ -444,19 +444,19 @@ test('first hikes exclude closures and unknown difficulty, and days and difficul
   assert.equal(filterMountainEntries(entries, '', { ...first, difficulty: 'hard' }).length, 0);
 });
 
-test('airplane-mode first launch has 2,882 names, 141 lightweight trails, 15 regions and seed ascent', () => {
+test('airplane-mode first launch has 2,882 names, 367 lightweight trails, 16 regions and seed ascent', () => {
   const rows = JSON.parse(readFileSync(join(import.meta.dirname, '../../../content/mountains/catalog.json'), 'utf8'));
   const packs = JSON.parse(readFileSync(join(import.meta.dirname, '../assets/trailPreviews.json'), 'utf8'));
   const all = buildBundledDirectory(rows, packs);
   const entries = buildMountainEntries(all, [], []);
   assert.equal(entries.length, 2882);
   const browse = filterMountainEntries(entries, '', DEFAULT_EXPLORE_FILTERS);
-  assert.equal(browse.length, 179);
+  assert.equal(browse.length, 317);
   const ledger = ledgerSections(browse, false);
-  assert.equal(ledger.sections.length, 15);
-  assert.equal(ledger.factsCount, 87);
+  assert.equal(ledger.sections.length, 16);
+  assert.equal(ledger.factsCount, 79);
   const trails = all.flatMap((m) => m.trails ?? []);
-  assert.equal(trails.length, 141);
+  assert.equal(trails.length, 367);
   assert.deepEqual(
     trails
       .filter((t) =>
@@ -466,7 +466,7 @@ test('airplane-mode first launch has 2,882 names, 141 lightweight trails, 15 reg
       .sort(),
     [380, 430, 553, 620],
   );
-  assert.equal(trails.filter((t) => t.descentMinutes).length, 137);
+  assert.equal(trails.filter((t) => t.descentMinutes).length, 363);
   assert.ok(trails.every((t) => !('geometry' in t)));
   assert.ok(browse.filter((e) => e.mountain.level === 'trail').every((e) => e.destination?.mapBytes));
   assert.equal(
