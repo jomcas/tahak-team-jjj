@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { filterGuideSections } from '../src/modules/guides/guideFilter.ts';
 import { parseGuideLink } from '../src/modules/guides/guideLink.ts';
 import { createLibrary, groupGuides, localizeGuide, localizeLibrary } from '../src/modules/guides/library.ts';
 import { loadGuides, parseGuide } from '../src/modules/guides/loader.ts';
@@ -211,3 +212,25 @@ test(
     }
   },
 );
+
+test('filterGuideSections filters by category, emergency kind, and search query', () => {
+  const sections = groupGuides([
+    guide('snakebite', 'injury', 1, 'emergency'),
+    guide('blisters', 'injury', 2, 'ordinary'),
+    guide('lightning', 'hazard', 1, 'emergency'),
+    guide('pitching-a-tent', 'camp', 1, 'ordinary'),
+  ]);
+
+  assert.deepEqual(
+    filterGuideSections(sections, 'en', '', 'emergency').flatMap((s) => s.guides.map((g) => g.id)),
+    ['snakebite', 'lightning'],
+  );
+  assert.deepEqual(
+    filterGuideSections(sections, 'en', '', 'camp').flatMap((s) => s.guides.map((g) => g.id)),
+    ['pitching-a-tent'],
+  );
+  assert.deepEqual(
+    filterGuideSections(sections, 'en', 'nonexistent-query', 'all'),
+    [],
+  );
+});

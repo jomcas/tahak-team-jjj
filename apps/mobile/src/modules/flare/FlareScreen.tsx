@@ -4,6 +4,8 @@ import { Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Tex
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useStrings, useTheme } from '../../settings/preferences';
+import { SettingsButton } from '../../shell/SettingsButton';
+import { TahakMark } from '../../shell/TahakMark';
 import { textStyles } from '../../theme/typography';
 import { copyToClipboard } from './clipboard';
 import { fireFlare, setStrobeBrightness, stopFlare, useFlareState } from './flareStore';
@@ -104,9 +106,13 @@ function IdleFlare({
         contentContainerStyle={[styles.idleContent, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24 }]}
       >
         <View style={styles.headerRow}>
-          <Text accessibilityRole="header" style={[textStyles.title, styles.flex, { color: colors.ink }]}>
-            {s.title}
-          </Text>
+          <View style={styles.titleRow}>
+            <TahakMark size={20} />
+            <Text accessibilityRole="header" numberOfLines={1} style={[textStyles.title, styles.flex, { color: colors.ink }]}>
+              {s.title}
+            </Text>
+          </View>
+          <SettingsButton />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={s.close}
@@ -529,7 +535,8 @@ const styles = StyleSheet.create({
   flexShrink: { flexShrink: 1 },
   center: { textAlign: 'center' },
   idleContent: { paddingHorizontal: 16, gap: 16 },
-  headerRow: { flexDirection: 'row', alignItems: 'center' },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  titleRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   holdBlock: { gap: 10 },
   holdButton: {

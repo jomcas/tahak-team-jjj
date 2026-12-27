@@ -6,6 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Language } from '../../i18n/types';
 import { usePreferences, useStrings, useTheme } from '../../settings/preferences';
+import { SettingsButton } from '../../shell/SettingsButton';
+import { TahakMark } from '../../shell/TahakMark';
 import { textStyles } from '../../theme/typography';
 import { ModelDownloadCard, startDownload, useModelState } from '../assistant-model';
 import type { LaunchGateProps } from '../types';
@@ -139,7 +141,15 @@ export function SetupScreen({ onDone }: LaunchGateProps) {
       style={[styles.fill, { backgroundColor: colors.page }]}
       contentContainerStyle={[styles.content, { paddingTop: 24 + insets.top, paddingBottom: 24 + insets.bottom }]}
     >
-      <Text style={[textStyles.title, { color: colors.ink }]}>{s.title}</Text>
+      <View style={styles.headerRow}>
+        <View style={styles.titleRow}>
+          <TahakMark size={20} />
+          <Text accessibilityRole="header" numberOfLines={1} style={[textStyles.title, styles.title, { color: colors.ink }]}>
+            {s.title}
+          </Text>
+        </View>
+        <SettingsButton />
+      </View>
       <Text style={[textStyles.body, { color: colors.muted }]}>{s.intro}</Text>
 
       <Text style={[textStyles.labelStrong, styles.section, { color: colors.muted }]}>{s.languageHeading}</Text>
@@ -211,6 +221,20 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 16,
     gap: 10,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  titleRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  title: {
+    flex: 1,
   },
   section: {
     marginTop: 14,

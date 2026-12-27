@@ -1,17 +1,84 @@
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { useSyncExternalStore } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { TahakIcon } from '../theme/TahakIcon';
 import shellStrings from '../i18n/shell.strings';
 import { useStrings, useTheme } from '../settings/preferences';
+import { TahakIcon } from '../theme/TahakIcon';
 import { textStyles } from '../theme/typography';
 import { hikeFrameStore, isHikeImmersive, restoreHike } from './hikeFrame';
-import { TABS } from './tabs';
+import { TABS, type TabDefinition } from './tabs';
+
+const INDICATOR_WIDTH = 28;
+const SLIDE_MS = 200;
+
+function TabItem({
+  tab,
+  label,
+  focused,
+  onPress,
+}: {
+  tab: TabDefinition;
+  label: string;
+  focused: boolean;
+  onPress: () => void;
+}) {
+  const { colors } = useTheme();
+  const [pressScale] = useState(() => new Animated.Value(1));
+
+  const animateScale = (toValue: number, duration: number) => {
+    Animated.timing(pressScale, {
+      toValue,
+      duration,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
+    }).start();
+  };
+
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: focused }}
+      onPress={onPress}
+      onPressIn={() => animateScale(0.92, 90)}
+      onPressOut={() => animateScale(1, 140)}
+      style={styles.tab}
+    >
+      <Animated.View
+        style={[
+          styles.tabInner,
+          { opacity: focused ? 1 : 0.72, transform: [{ scale: pressScale }] },
+        ]}
+      >
+        <TahakIcon
+          name={tab.icon}
+          size={24}
+          color={focused ? colors.trail : colors.muted}
+        />
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          style={
+            focused
+              ? [textStyles.labelStrong, { color: colors.ink }]
+              : [textStyles.label, { color: colors.muted }]
+          }
+        >
+          {label}
+        </Text>
+      </Animated.View>
+    </Pressable>
+  );
+}
 
 /**
- * Five bottom tabs. The active tab gets an olive-tint pill with a trail-orange icon (plan U2).
+ * Five bottom tabs following JoyRide's navigation bar principles:
+ * - Clean surface separation with hairline border and subtle elevation over maps/lists
+ * - High-contrast active state with no floating pill behind icons
+ * - Crisp sliding top indicator bar that glides to the active tab
+ * - Subtle tactile press feedback and thumb-zone safe-area ergonomics
  * Hidden while full-screen Hike mode is open; when minimized mid-Hike, shows a return bar above
  * the tabs so one tap brings Hike mode back.
  */
@@ -20,15 +87,55 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
   const s = useStrings(shellStrings);
   const insets = useSafeAreaInsets();
   const frame = useSyncExternalStore(hikeFrameStore.subscribe, hikeFrameStore.getSnapshot);
-  const activeRouteName = state.routes[state.index]?.name;
+  const [barWidth, setBarWidth] = useState(0);
+  const [indicatorX] = useState(() => new Animated.Value(0));
+  const hasPositioned = useRef(false);
 
-  if (isHikeImmersive(frame) && activeRouteName === 'hike') {
+  const visibleTabs = TABS.flatMap((tab) => {
+    const route = state.routes.find((candidate) => candidate.name === tab.id);
+    return route ? [{ tab, route }] : [];
+  });
+
+  const activeRoute = state.routes[state.index];
+  const activeRouteKey = activeRoute?.key;
+  const activeRouteName = activeRoute?.name;
+  const hidden = isHikeImmersive(frame) && activeRouteName === 'hike';
+
+  const activeIndex = Math.max(
+    0,
+    visibleTabs.findIndex(({ route }) => route.key === activeRouteKey),
+  );
+
+  useEffect(() => {
+    if (hidden || barWidth <= 0 || visibleTabs.length === 0) return;
+    const tabWidth = barWidth / visibleTabs.length;
+    const targetX = activeIndex * tabWidth + (tabWidth - INDICATOR_WIDTH) / 2;
+
+    if (!hasPositioned.current) {
+      hasPositioned.current = true;
+      indicatorX.setValue(targetX);
+      return;
+    }
+
+    Animated.timing(indicatorX, {
+      toValue: targetX,
+      duration: SLIDE_MS,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [activeIndex, barWidth, hidden, indicatorX, visibleTabs.length]);
+
+  if (hidden) {
     return null;
   }
 
   const returnToHike = () => {
     restoreHike();
     navigation.navigate('hike');
+  };
+
+  const onBarLayout = (event: LayoutChangeEvent) => {
+    setBarWidth(event.nativeEvent.layout.width);
   };
 
   return (
@@ -54,19 +161,31 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
       ) : null}
       <View
         accessibilityRole="tablist"
+        onLayout={onBarLayout}
         style={[
           styles.bar,
           {
             backgroundColor: colors.surface,
             borderTopColor: colors.line,
-            paddingBottom: Math.max(insets.bottom, 12),
+            paddingBottom: Math.max(insets.bottom, 10),
           },
         ]}
       >
-        {TABS.map((tab) => {
-          const route = state.routes.find((candidate) => candidate.name === tab.id);
-          if (!route) return null;
-          const focused = state.routes[state.index]?.key === route.key;
+        {barWidth > 0 ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.indicator,
+              {
+                backgroundColor: colors.trail,
+                transform: [{ translateX: indicatorX }],
+              },
+            ]}
+          />
+        ) : null}
+
+        {visibleTabs.map(({ tab, route }) => {
+          const focused = route.key === activeRouteKey;
           const label = s[tab.labelKey];
 
           const onPress = () => {
@@ -76,38 +195,13 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
           };
 
           return (
-            <Pressable
+            <TabItem
               key={route.key}
-              accessibilityRole="tab"
-              accessibilityLabel={label}
-              accessibilityState={{ selected: focused }}
+              tab={tab}
+              label={label}
+              focused={focused}
               onPress={onPress}
-              style={styles.tab}
-            >
-              {/* Remount the pill when focus changes: on Android (Fabric, RN 0.86) a background added
-                  to an already-mounted view ignores its borderRadius and draws square corners. */}
-              <View
-                key={focused ? 'active' : 'idle'}
-                style={[styles.pill, focused && { backgroundColor: colors.tint }]}
-              >
-                <TahakIcon
-                  name={tab.icon}
-                  size={24}
-                  color={focused ? colors.trail : colors.muted}
-                />
-              </View>
-              <Text
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                style={
-                  focused
-                    ? [textStyles.labelStrong, { color: colors.onTint }]
-                    : [textStyles.label, { color: colors.muted }]
-                }
-              >
-                {label}
-              </Text>
-            </Pressable>
+            />
           );
         })}
       </View>
@@ -133,21 +227,32 @@ const styles = StyleSheet.create({
   },
   bar: {
     flexDirection: 'row',
-    borderTopWidth: 1,
-    paddingTop: 8,
-    paddingHorizontal: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 10,
+    shadowColor: '#000000',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: -2 },
+    elevation: 8,
+  },
+  indicator: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: INDICATOR_WIDTH,
+    height: 3,
+    borderBottomLeftRadius: 3,
+    borderBottomRightRadius: 3,
   },
   tab: {
     flex: 1,
     alignItems: 'center',
-    gap: 2,
-    minHeight: 48,
+    justifyContent: 'center',
+    minHeight: 50,
   },
-  pill: {
-    width: 52,
-    height: 32,
-    borderRadius: 16,
+  tabInner: {
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 3,
   },
 });

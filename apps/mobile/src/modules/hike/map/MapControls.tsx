@@ -65,7 +65,6 @@ export function MapControls({
   notice,
   children,
   onLayout,
-  onOpenHistory,
 }: {
   permission: LocationPermission;
   onAllowLocation: () => void;
@@ -74,8 +73,6 @@ export function MapControls({
   notice: string | null;
   children?: ReactNode;
   onLayout?: (event: LayoutChangeEvent) => void;
-  /** Opens the saved Hikes (Past hikes). */
-  onOpenHistory?: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStrings(strings);
@@ -100,21 +97,6 @@ export function MapControls({
         </View>
       ) : null}
       <View style={styles.row} pointerEvents="box-none">
-        {onOpenHistory ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityHint={s.pastHikesHint}
-            onPress={onOpenHistory}
-            style={({ pressed }) => [
-              styles.panel,
-              styles.historyButton,
-              { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.85 : 1 },
-            ]}
-          >
-            <MaterialCommunityIcons name="history" size={20} color={colors.ink} />
-            <Text style={[textStyles.labelStrong, { color: colors.ink }]}>{s.pastHikes}</Text>
-          </Pressable>
-        ) : null}
         <View style={styles.rightStack} pointerEvents="box-none">
           <AttributionButton s={s} colors={colors} />
           <View style={[styles.panel, styles.recenterPanel, { backgroundColor: colors.surface, borderColor: colors.line }]}>
@@ -168,14 +150,6 @@ const styles = StyleSheet.create({
   messagePanel: {
     padding: 14,
     gap: 12,
-  },
-  historyButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 48,
-    paddingHorizontal: 14,
-    marginLeft: 'auto',
   },
   recenterPanel: {
     padding: 6,

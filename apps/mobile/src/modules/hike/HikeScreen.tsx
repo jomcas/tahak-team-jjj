@@ -136,7 +136,6 @@ import type { CaptureContext } from './ui/MemoryReview';
 import { MilestoneEffects, type MilestonePayload } from './ui/MilestoneEffects';
 import { MoreSheet } from './ui/MoreSheet';
 import { NextWaypointBanner } from './ui/NextWaypointBanner';
-import { PastHikesSheet } from './ui/PastHikesSheet';
 import { RecoverHikeCard } from './ui/RecoverHikeCard';
 import { SimulationBar } from './ui/SimulationBar';
 import { ToolSheet } from './ui/ToolSheet';
@@ -525,7 +524,6 @@ function DestinationMap({
     open: false,
     asked: false,
   });
-  const [historyOpen, setHistoryOpen] = useState(false);
   const [replayFrame, setReplayFrame] = useState<{
     path: [number, number][];
     point: TrackPoint;
@@ -1375,38 +1373,6 @@ function DestinationMap({
     [summary],
   );
 
-  const openSavedHike = useCallback(
-    (saved: SavedHike) =>
-      setSummary({
-        id: saved.id,
-        trailId: saved.trailId,
-        trailName: saved.trailName,
-        ending: saved.ending,
-        recording: saved.recording,
-        endedAtMs: saved.endedAtMs,
-        memories: saved.memories,
-      }),
-    [],
-  );
-
-  // Past hikes: replay here when it was on this Destination, else switch the map to its
-  // Destination first (the replay then opens from pendingReplayId once that map shows).
-  const replaySavedHike = useCallback(
-    (saved: SavedHike) => {
-      setHistoryOpen(false);
-      if (saved.destinationId === pack.destination.id) {
-        openSavedHike(saved);
-      } else if (choices.some((choice) => choice.id === saved.destinationId)) {
-        requestReplay(saved.id);
-        onChooseDestination(saved.destinationId);
-      } else {
-        Alert.alert(s.pastHikes, fill(s.pastHikeNoMap, { destination: saved.destinationName }));
-      }
-    },
-    [pack.destination.id, choices, onChooseDestination, openSavedHike, s.pastHikes, s.pastHikeNoMap],
-  );
-
-
   const addMember = useCallback(() => {
     if (!hike || !entry) return;
     const sim = hike.simulation?.getSnapshot();
@@ -1667,7 +1633,6 @@ function DestinationMap({
           // The note goes away as soon as a position arrives.
           notice={position ? null : notice}
           onLayout={onBottomLayout}
-          onOpenHistory={() => setHistoryOpen(true)}
         >
           <TrailPickerCard
             destinationId={pack.destination.id}
@@ -1743,7 +1708,6 @@ function DestinationMap({
           onCaptured={(media) => void captureMemory(media)}
         />
       ) : null}
-      <PastHikesSheet visible={historyOpen} onClose={() => setHistoryOpen(false)} onReplay={replaySavedHike} />
       <JoinScanner visible={scanning} onClose={() => setScanning(false)} onScanned={(qr) => void joinScanned(qr)} />
     </View>
   );
