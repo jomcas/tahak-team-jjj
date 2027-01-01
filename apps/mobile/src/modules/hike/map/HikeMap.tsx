@@ -4,6 +4,7 @@ import {
   Layer,
   Map,
   type CameraRef,
+  type CameraStop,
   type InitialViewState,
   type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native';
@@ -83,6 +84,14 @@ const FIT_PADDING = { top: 48, right: 48, bottom: 140, left: 48 };
 const NO_INSET: Inset = { top: 0, bottom: 0 };
 
 /**
+ * Moves the camera. Uses setStop because it is the one camera call that returns its promise, which
+ * rejects when the map was removed first. That is harmless: the next map sets its own view.
+ */
+function moveCamera(camera: CameraRef | null, stop: CameraStop): void {
+  camera?.setStop(stop).catch(() => {});
+}
+
+/**
  * The Destination's offline map: the pack's PMTiles basemap, its Trails, Waypoint pins and the
  * hiker's GPS dot, in the day or night style. Everything comes from the phone (ADR 0002).
  */
@@ -152,24 +161,33 @@ export const HikeMap = forwardRef<HikeMapHandle, HikeMapProps>(function HikeMap(
     [inset.top, inset.bottom],
   );
 
-  // Follow mode: zoom in once when following starts, then keep the hiker centred (in the part
-  // of the map the panels leave free) at whatever zoom the hiker chooses.
+  // Which theme's map has loaded. A theme switch remounts the map (see `key` below), and until the
+  // new one has loaded a camera move can reach the old map's view, which is already gone.
+  const [loadedMap, setLoadedMap] = useState<string | null>(null);
+  const mapReady = loadedMap === mode;
+  const mapRemounting = loadedMap !== null && !mapReady;
+
+  // Follow mode: keep the hiker centred (in the part of the map the panels leave free), close up.
+  // Every move asks for the zoom, not just the first: the next position can interrupt a zoom
+  // halfway, and a theme switch mid-Hike mounts a new map from an older view. Zooming by hand
+  // pauses following, so this never fights the hiker.
   const followStarted = useRef(false);
   useEffect(() => {
     if (!follow) {
       followStarted.current = false;
       return;
     }
-    if (!position) return;
+    if (!position || mapRemounting) return;
     const first = !followStarted.current;
     followStarted.current = true;
-    camera.current?.easeTo({
+    moveCamera(camera.current, {
       center: [position.longitude, position.latitude],
       padding,
       duration: first ? 600 : 400,
-      ...(first ? { zoom: FOLLOW_ZOOM } : {}),
+      zoom: FOLLOW_ZOOM,
+      easing: 'ease',
     });
-  }, [follow, position, padding]);
+  }, [follow, position, padding, mapRemounting]);
 
   const packView = useMemo<InitialViewState>(
     () =>
@@ -184,16 +202,16 @@ export const HikeMap = forwardRef<HikeMapHandle, HikeMapProps>(function HikeMap(
   // height changes or another Destination is shown.
   // fitBounds before the map has loaded is dropped, so wait for it (and refit after a theme
   // switch remounts it).
-  const [loadedMap, setLoadedMap] = useState<string | null>(null);
-  const mapReady = loadedMap === mode;
   const isReplaying = replay !== null;
   const fitTop = Math.max(FIT_PADDING.top, inset.top + 24);
   const fitBottom = Math.max(FIT_PADDING.bottom, inset.bottom + 24);
   useEffect(() => {
     if (!mapReady || (activeTrailId !== null && !isReplaying) || !geojson.bounds || inset.bottom === 0) return;
-    camera.current?.fitBounds(geojson.bounds, {
+    moveCamera(camera.current, {
+      bounds: geojson.bounds,
       padding: { top: fitTop, right: FIT_PADDING.right, left: FIT_PADDING.left, bottom: fitBottom },
       duration: 600,
+      easing: 'fly',
     });
   }, [mapReady, activeTrailId, isReplaying, geojson.bounds, inset.bottom, fitTop, fitBottom]);
 
@@ -201,11 +219,12 @@ export const HikeMap = forwardRef<HikeMapHandle, HikeMapProps>(function HikeMap(
     ref,
     () => ({
       centerOn: ({ longitude, latitude }) =>
-        camera.current?.easeTo({
+        moveCamera(camera.current, {
           center: [longitude, latitude],
           zoom: RECENTER_ZOOM,
           padding,
           duration: 600,
+          easing: 'ease',
         }),
       resetNorth: () => {
         const last = lastView.current;
@@ -215,11 +234,7 @@ export const HikeMap = forwardRef<HikeMapHandle, HikeMapProps>(function HikeMap(
             : position
               ? [position.longitude, position.latitude]
               : [pack.destination.longitude, pack.destination.latitude];
-        camera.current?.easeTo({
-          center,
-          bearing: 0,
-          duration: 400,
-        });
+        moveCamera(camera.current, { center, bearing: 0, duration: 400, easing: 'ease' });
       },
     }),
     [padding, position, pack.destination.longitude, pack.destination.latitude],

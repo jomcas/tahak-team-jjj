@@ -1,11 +1,12 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { usePreferences, useStrings, useTheme } from '../../../settings/preferences';
 import { SettingsSheet } from '../../../shell/SettingsSheet';
 import { fill } from '../format';
 import { useProgressNotifications } from '../progress/progressAlerts';
+import { ThemedSwitch } from '../../../theme/ThemedSwitch';
 import { textStyles } from '../../../theme/typography';
 import { ForecastChip } from '../../forecast';
 import { WatchRow } from '../../watch';
@@ -135,12 +136,10 @@ export function MoreSheet({
             <Text style={[textStyles.bodyStrong, { color: colors.ink }]}>{s.moreNightTitle}</Text>
             <Text style={[textStyles.label, { color: colors.muted }]}>{s.moreNightSub}</Text>
           </View>
-          <Switch
-            accessibilityLabel={s.moreNightTitle}
+          <ThemedSwitch
+            label={s.moreNightTitle}
             value={mode === 'night'}
             onValueChange={(dark) => setThemeMode(dark ? 'night' : 'day')}
-            trackColor={{ false: colors.line, true: colors.primary }}
-            thumbColor={colors.surface}
           />
         </View>
 
@@ -152,12 +151,10 @@ export function MoreSheet({
             <Text style={[textStyles.bodyStrong, { color: colors.ink }]}>{s.progressSwitchTitle}</Text>
             <Text style={[textStyles.label, { color: colors.muted }]}>{s.progressSwitchSub}</Text>
           </View>
-          <Switch
-            accessibilityLabel={s.progressSwitchTitle}
+          <ThemedSwitch
+            label={s.progressSwitchTitle}
             value={progressOn}
             onValueChange={setProgressOn}
-            trackColor={{ false: colors.line, true: colors.primary }}
-            thumbColor={colors.surface}
           />
         </View>
 

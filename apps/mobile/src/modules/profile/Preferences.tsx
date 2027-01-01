@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import offlineStrings from '../../i18n/offline.strings';
 import shell from '../../i18n/shell.strings';
+import { ThemedSwitch } from '../../theme/ThemedSwitch';
 import { usePreferences, useStrings, useTheme } from '../../settings/preferences';
 import { useConnectivity } from '../../shell/connectivity';
 import { Segmented } from '../../shell/SettingsSheet';
@@ -128,12 +129,10 @@ export function Preferences({ active }: { active?: string }) {
         <Text style={label}>{s.demos}</Text>
         <View style={styles.row}>
           <Text style={[t.bodyStrong, styles.grow, { color: c.ink }]}>{ui.simulationHeading}</Text>
-          <Switch
-            accessibilityLabel={ui.simulationHeading}
+          <ThemedSwitch
+            label={ui.simulationHeading}
             value={prefs.simulationMode}
             onValueChange={prefs.setSimulationMode}
-            trackColor={{ true: c.primary, false: c.line }}
-            thumbColor={c.surface}
           />
         </View>
         <Text style={[t.label, { color: c.muted }]}>{ui.simulationHint}</Text>
