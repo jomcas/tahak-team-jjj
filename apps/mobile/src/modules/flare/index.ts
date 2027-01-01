@@ -20,7 +20,7 @@ import { flareTool } from './tools';
 // Assistant tool (issue #19): "Help me signal" / "paano mag-signal para makita kami" opens the
 // Flare screen, never fires it (tools/signal.ts).
 
-export { fireFlare, stopFlare, useFlareActive, useFlareState, type FlareState } from './flareStore';
+export { fireFlare, flareStore, stopFlare, useFlareActive, useFlareState, type FlareState } from './flareStore';
 export { openFlareScreen } from './openRequest';
 
 export default {

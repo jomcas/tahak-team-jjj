@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- How the watch app finds the phone that has Tahak (CapabilityClient). -->
+  <string-array name="android_wear_capabilities" translatable="false">
+    <item>tahak_phone</item>
+  </string-array>
+</resources>

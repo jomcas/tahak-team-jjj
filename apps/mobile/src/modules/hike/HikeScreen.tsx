@@ -150,6 +150,7 @@ import { RecoverHikeCard } from './ui/RecoverHikeCard';
 import { SimulationBar } from './ui/SimulationBar';
 import { ToolSheet } from './ui/ToolSheet';
 import { publishLiveHike } from './tools/liveHike';
+import { useWatchSync } from '../watch';
 import { TrailPickerCard, type HikeMode } from './ui/TrailPickerCard';
 import { WaypointsSheet } from './ui/WaypointsSheet';
 import type { IconName } from './ui/parts';
@@ -931,6 +932,25 @@ function DestinationMap({
       now: crewNow,
     });
   }, [groupActive, activeGroup, memberRecords, memberName, s.soloHike, position, entry?.line, view?.leg, crewNow]);
+
+  // The Wear OS app shows the same Hike on the wrist (apps/watch).
+  const watchStartedAt = hike?.startedAt ?? null;
+  const watchSimulated = hike !== null && (hike.restored ? hike.restored.simulated === true : hike.simulation !== null);
+  const watchInput = useMemo(
+    () =>
+      watchStartedAt === null
+        ? null
+        : {
+            startedAt: watchStartedAt,
+            simulated: watchSimulated,
+            view,
+            deviation,
+            position,
+            crew: crewRows.map((row) => ({ ...row, initials: initials(row.name) })),
+          },
+    [watchStartedAt, watchSimulated, view, deviation, position, crewRows],
+  );
+  useWatchSync(watchInput, language);
 
   const crewSummary = useMemo(
     () =>

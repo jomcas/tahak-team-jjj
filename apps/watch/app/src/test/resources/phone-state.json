@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "lang": "fil",
+  "hike": {
+    "id": "1000",
+    "simulated": false,
+    "waiting": false,
+    "next": { "name": "Peak 8 campsite", "distanceM": 620, "etaS": 1500 },
+    "leg": "up",
+    "percent": 56,
+    "deviation": { "key": "5", "offM": 60, "bearing": 45 },
+    "group": {
+      "count": 3,
+      "members": [
+        { "name": "Ana", "initials": "AN", "relative": { "kind": "ahead", "distanceM": 140 }, "away": false, "status": "flare" },
+        { "name": "Dina", "initials": "DI", "relative": { "kind": "direction", "distanceM": 1200, "compass": "sw" }, "away": true, "status": "ok" }
+      ]
+    },
+    "alerts": [{ "key": "Ana:flare", "type": "flare", "name": "Ana", "where": { "distanceM": 230, "compass": "n" } }]
+  },
+  "flare": { "active": false, "torch": false },
+  "at": 1234
+}
