@@ -10,7 +10,8 @@ import {
 } from '@maplibre/maplibre-react-native';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from 'react';
 import type { NativeSyntheticEvent } from 'react-native';
-import { StyleSheet } from 'react-native';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { Pressable, StyleSheet } from 'react-native';
 
 import { useStrings, useTheme } from '../../../settings/preferences';
 import type { DestinationPack } from '../../destination-pack';
@@ -171,6 +172,12 @@ export const HikeMap = forwardRef<HikeMapHandle, HikeMapProps>(function HikeMap(
   const mapReady = loadedMap === mode;
   const mapRemounting = loadedMap !== null && !mapReady;
 
+  // North-up was pressed and the hiker hasn't turned the map since. Follow moves keep asking for
+  // it, because the next position would otherwise stop the turn halfway.
+  const northUp = useRef(false);
+  // How far the settled map is turned, for the compass shown before a Hike.
+  const [turnedDeg, setTurnedDeg] = useState(0);
+
   // Follow mode: keep the hiker centred (in the part of the map the panels leave free), close up.
   // Every move asks for the zoom, not just the first: the next position can interrupt a zoom
   // halfway, and a theme switch mid-Hike mounts a new map from an older view. Zooming by hand
@@ -190,6 +197,7 @@ export const HikeMap = forwardRef<HikeMapHandle, HikeMapProps>(function HikeMap(
       duration: first ? 600 : 400,
       zoom: FOLLOW_ZOOM,
       easing: 'ease',
+      ...(northUp.current ? { bearing: 0 } : {}),
     });
   }, [follow, position, padding, mapRemounting, moveCamera]);
 
@@ -219,6 +227,24 @@ export const HikeMap = forwardRef<HikeMapHandle, HikeMapProps>(function HikeMap(
     });
   }, [mapReady, activeTrailId, isReplaying, geojson.bounds, inset.bottom, fitTop, fitBottom, moveCamera]);
 
+  const resetNorth = useCallback(() => {
+    northUp.current = true;
+    // Say so now: a moving map may not settle, and the Deviation arrow depends on this.
+    setTurnedDeg(0);
+    onBearingChange?.(0);
+    const last = lastView.current;
+    const turn = { bearing: 0, duration: 400, easing: 'ease' as const };
+    // While following, the last settled view can be well behind the hiker.
+    if (follow && position) {
+      moveCamera({ ...turn, center: [position.longitude, position.latitude], padding, zoom: FOLLOW_ZOOM });
+    } else if (last) {
+      moveCamera({ ...turn, center: last.center, padding: last.padding });
+    } else {
+      const { longitude, latitude } = position ?? pack.destination;
+      moveCamera({ ...turn, center: [longitude, latitude], padding });
+    }
+  }, [follow, padding, position, pack.destination, moveCamera, onBearingChange]);
+
   useImperativeHandle(
     ref,
     () => ({
@@ -230,107 +256,119 @@ export const HikeMap = forwardRef<HikeMapHandle, HikeMapProps>(function HikeMap(
           duration: 600,
           easing: 'ease',
         }),
-      resetNorth: () => {
-        const last = lastView.current;
-        const turn = { bearing: 0, duration: 400, easing: 'ease' as const };
-        // While following, the last settled view can be well behind the hiker.
-        if (follow && position) {
-          moveCamera({ ...turn, center: [position.longitude, position.latitude], padding, zoom: FOLLOW_ZOOM });
-        } else if (last) {
-          moveCamera({ ...turn, center: last.center, padding: last.padding });
-        } else {
-          const { longitude, latitude } = position ?? pack.destination;
-          moveCamera({ ...turn, center: [longitude, latitude], padding });
-        }
-      },
+      resetNorth,
     }),
-    [follow, padding, position, pack.destination, moveCamera],
+    [padding, moveCamera, resetNorth],
   );
 
   return (
-    <Map
-      // A new map per theme. MapLibre Native keeps the previous style's sprite images when
-      // the style changes in place, so the day pins and icons would stay on the night map.
-      key={mode}
-      onDidFinishLoadingMap={() => setLoadedMap(mode)}
-      onRegionWillChange={(event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
-        if (event.nativeEvent.userInteraction) onUserMove?.();
-      }}
-      onRegionDidChange={(event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
-        const { center, zoom, bearing } = event.nativeEvent;
-        lastView.current = { center, zoom, bearing, padding: cameraPadding.current };
-        onBearingChange?.(bearing ?? 0);
-      }}
-      style={StyleSheet.absoluteFill}
-      mapStyle={mapStyle}
-      accessibilityLabel={s.mapLabel}
-      // Tahak shows its own always-visible attribution chip (MapControls), which works offline.
-      attribution={false}
-      logo={false}
-      compass={activeTrailId === null}
-      compassPosition={{ top: inset.top + 12, right: 12 }}
-      scaleBar={false}
-      touchPitch={false}
-    >
-      <MapCamera
-        cameraRef={camera}
-        lastView={lastView}
-        packView={packView}
-        minZoom={MIN_ZOOM}
-        maxZoom={MAX_ZOOM}
-      />
-      <GeoJSONSource id="trails" data={geojson.trails}>
-        <Layer {...trailOutline} filter={trailFilter} />
-        {/* Both lines stay mounted; a Deviation shows the dashed one instead (#8). */}
-        <Layer {...trailLine} filter={trailDashed ? hiddenFilter : trailFilter} />
-        <Layer {...trailLineDashed} filter={trailDashed ? trailFilter : hiddenFilter} />
-      </GeoJSONSource>
-      <GeoJSONSource id="waypoints" data={geojson.waypoints}>
-        <Layer {...ringOutline} filter={nextWaypointFilter(nextWaypointId)} />
-        <Layer {...ring} filter={nextWaypointFilter(nextWaypointId)} />
-        <Layer {...waypointLayer(colors)} filter={trailFilter} />
-      </GeoJSONSource>
-      <GeoJSONSource id="hiker" data={hiker}>
-        <Layer {...gpsHalo} />
-        <Layer {...gpsDot} />
-      </GeoJSONSource>
-      <GeoJSONSource id="replay-track" data={replayGeo}>
-        <Layer
-          id="replay-line"
-          type="line"
-          style={{
-            lineColor: colors.gps,
-            lineWidth: 5,
-            lineCap: 'round',
-            lineJoin: 'round',
-          }}
+    <>
+      <Map
+        // A new map per theme. MapLibre Native keeps the previous style's sprite images when
+        // the style changes in place, so the day pins and icons would stay on the night map.
+        key={mode}
+        onDidFinishLoadingMap={() => setLoadedMap(mode)}
+        onRegionWillChange={(event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
+          if (!event.nativeEvent.userInteraction) return;
+            northUp.current = false;
+            onUserMove?.();
+        }}
+        onRegionDidChange={(event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
+          const { center, zoom, bearing } = event.nativeEvent;
+          lastView.current = { center, zoom, bearing, padding: cameraPadding.current };
+          setTurnedDeg(((bearing + 540) % 360) - 180);
+          onBearingChange?.(bearing ?? 0);
+        }}
+        style={StyleSheet.absoluteFill}
+        mapStyle={mapStyle}
+        accessibilityLabel={s.mapLabel}
+        // Tahak shows its own always-visible attribution chip (MapControls), which works offline.
+        attribution={false}
+        logo={false}
+        // MapLibre's own compass also moves and zooms a padded map, so Tahak draws its own.
+        compass={false}
+        scaleBar={false}
+        touchPitch={false}
+      >
+        <MapCamera
+          cameraRef={camera}
+          lastView={lastView}
+          packView={packView}
+          minZoom={MIN_ZOOM}
+          maxZoom={MAX_ZOOM}
         />
-      </GeoJSONSource>
-      <GeoJSONSource id="replay-marker" data={replayMarker}>
-        <Layer
-          id="replay-halo"
-          type="circle"
-          style={{ circleRadius: 16, circleColor: colors.trail, circleOpacity: 0.28 }}
+        <GeoJSONSource id="trails" data={geojson.trails}>
+          <Layer {...trailOutline} filter={trailFilter} />
+          {/* Both lines stay mounted; a Deviation shows the dashed one instead (#8). */}
+          <Layer {...trailLine} filter={trailDashed ? hiddenFilter : trailFilter} />
+          <Layer {...trailLineDashed} filter={trailDashed ? trailFilter : hiddenFilter} />
+        </GeoJSONSource>
+        <GeoJSONSource id="waypoints" data={geojson.waypoints}>
+          <Layer {...ringOutline} filter={nextWaypointFilter(nextWaypointId)} />
+          <Layer {...ring} filter={nextWaypointFilter(nextWaypointId)} />
+          <Layer {...waypointLayer(colors)} filter={trailFilter} />
+        </GeoJSONSource>
+        <GeoJSONSource id="hiker" data={hiker}>
+          <Layer {...gpsHalo} />
+          <Layer {...gpsDot} />
+        </GeoJSONSource>
+        <GeoJSONSource id="replay-track" data={replayGeo}>
+          <Layer
+            id="replay-line"
+            type="line"
+            style={{
+              lineColor: colors.gps,
+              lineWidth: 5,
+              lineCap: 'round',
+              lineJoin: 'round',
+            }}
+          />
+        </GeoJSONSource>
+        <GeoJSONSource id="replay-marker" data={replayMarker}>
+          <Layer
+            id="replay-halo"
+            type="circle"
+            style={{ circleRadius: 16, circleColor: colors.trail, circleOpacity: 0.28 }}
+          />
+          <Layer
+            id="replay-dot"
+            type="circle"
+            style={{
+              circleRadius: 8,
+              circleColor: colors.trail,
+              circleStrokeColor: colors.surface,
+              circleStrokeWidth: 3,
+            }}
+          />
+        </GeoJSONSource>
+        <MemoryPins
+          memories={memories}
+          activeId={activeMemoryId}
+          droppedId={droppedMemoryId}
+          onPress={onMemoryPress}
         />
-        <Layer
-          id="replay-dot"
-          type="circle"
-          style={{
-            circleRadius: 8,
-            circleColor: colors.trail,
-            circleStrokeColor: colors.surface,
-            circleStrokeWidth: 3,
-          }}
-        />
-      </GeoJSONSource>
-      <MemoryPins
-        memories={memories}
-        activeId={activeMemoryId}
-        droppedId={droppedMemoryId}
-        onPress={onMemoryPress}
-      />
-      <MemberMarkers members={members} onPress={(member) => onMemberPress?.(member)} />
-    </Map>
+        <MemberMarkers members={members} onPress={(member) => onMemberPress?.(member)} />
+      </Map>
+      {/* During a Hike the map rail has the north-up button. */}
+      {activeTrailId === null && Math.abs(turnedDeg) > 1 ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={s.northUp}
+          onPress={resetNorth}
+          style={({ pressed }) => [
+            styles.compass,
+            {
+              top: inset.top + 12,
+              backgroundColor: colors.surface,
+              borderColor: colors.line,
+              opacity: pressed ? 0.7 : 1,
+            },
+          ]}
+        >
+          <MaterialCommunityIcons name="compass-outline" size={24} color={colors.ink} />
+        </Pressable>
+      ) : null}
+    </>
   );
 });
 
@@ -354,3 +392,17 @@ function MapCamera({
     <Camera ref={cameraRef} initialViewState={initialViewState} minZoom={minZoom} maxZoom={maxZoom} />
   );
 }
+
+const styles = StyleSheet.create({
+  compass: {
+    position: 'absolute',
+    right: 12,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 3,
+  },
+});
