@@ -21,6 +21,7 @@ import { createCatalog } from './catalog';
 import { createExpoPackFiles } from './expoFiles';
 import { destinationToMountain, fetchAllMountains } from './mountains';
 import { createMountainsCacheStore, withTrailPreviews } from './mountainsCacheStore';
+import type { Mountain } from './mountainTypes';
 import { createPackStore, progressPercent, type PackStore } from './store';
 
 export type {
@@ -60,6 +61,9 @@ const store = createPackStore({
 });
 
 const mountainsCache = createMountainsCacheStore(packFiles);
+let mergedMountainsCache: Mountain[] | null = null;
+let cachedMountainsSavedAt: number | null = null;
+let mergedMountainsInflight: Promise<Mountain[]> | null = null;
 
 export const listCatalog: PackStore['listCatalog'] = store.listCatalog;
 export const listDownloaded: PackStore['listDownloaded'] = store.listDownloaded;
@@ -76,13 +80,35 @@ export const listMountains = async () => {
   ]);
   return withTrailPreviews(mountains, trails, previous);
 };
-export async function readCachedMountains() {
-  const cached = await mountainsCache.read().catch(() => null);
-  const bundled = bundledDirectory();
-  return cached?.length ? withTrailPreviews(cached, [], bundled) : bundled;
+export async function readCachedMountains(): Promise<Mountain[]> {
+  if (mergedMountainsCache) return mergedMountainsCache;
+  if (mergedMountainsInflight) return mergedMountainsInflight;
+  mergedMountainsInflight = (async () => {
+    const meta = await mountainsCache.readWithMeta().catch(() => null);
+    if (meta?.savedAt) {
+      const parsed = Date.parse(meta.savedAt);
+      cachedMountainsSavedAt = Number.isFinite(parsed) ? parsed : null;
+    }
+    const bundled = bundledDirectory();
+    const merged = meta?.mountains.length ? withTrailPreviews(meta.mountains, [], bundled) : bundled;
+    mergedMountainsCache = merged;
+    return merged;
+  })().finally(() => {
+    mergedMountainsInflight = null;
+  });
+  return mergedMountainsInflight;
 }
-export const writeCachedMountains = (mountains: Parameters<typeof mountainsCache.write>[0]) =>
-  mountainsCache.write(mountains);
+export async function readCachedMountainsAgeMs(): Promise<number | null> {
+  if (cachedMountainsSavedAt === null && !mergedMountainsCache) {
+    await readCachedMountains();
+  }
+  return cachedMountainsSavedAt !== null ? Math.max(0, Date.now() - cachedMountainsSavedAt) : null;
+}
+export const writeCachedMountains = async (mountains: Parameters<typeof mountainsCache.write>[0]) => {
+  mergedMountainsCache = mountains;
+  cachedMountainsSavedAt = Date.now();
+  await mountainsCache.write(mountains);
+};
 
 // No screen of its own: Explore shows the packs, the Hike map and the Assistant read them.
 export default {

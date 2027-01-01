@@ -23,8 +23,11 @@ export type ForecastStore = {
   /** The saved Forecast and refresh state. The same object until it changes. */
   getEntry(key: string): ForecastEntry;
   subscribe(listener: () => void): () => void;
-  /** Fetches every place whose Forecast is due (see shouldRefresh). Never throws. */
-  refreshDue(options?: { force?: boolean; freshForMs?: number }): Promise<void>;
+  /**
+   * Fetches every place whose Forecast is due (see shouldRefresh). Does nothing while the phone
+   * is known to be offline. Never throws.
+   */
+  refreshDue(options?: { force?: boolean; freshForMs?: number; reconnected?: boolean }): Promise<void>;
   /** Fetches one place now, for a hiker's tap. Never throws. */
   refreshKey(key: string): Promise<void>;
   /** Starts listening for pack downloads. Returns a stop. */
@@ -56,6 +59,8 @@ export function createForecastStore(deps: {
   packs: PackSource;
   /** The hiker's last known position, or null (no permission, no fix). Must not prompt. */
   lastKnownLocation: () => Promise<{ latitude: number; longitude: number } | null>;
+  /** The phone knows it has no internet: background refreshes and retries wait. */
+  isOffline?: () => boolean;
   now?: () => Date;
   setTimer?: (run: () => void, ms: number) => () => void;
   /** Waits before each retry of a failed fetch. Defaults to RETRY_DELAYS_MS. */
@@ -128,7 +133,7 @@ export function createForecastStore(deps: {
           return;
         } catch (error) {
           const delay = retryDelaysMs[attempt];
-          if (delay === undefined) throw error;
+          if (delay === undefined || deps.isOffline?.()) throw error;
           console.warn(`[forecast] fetch ${key} failed (try ${attempt + 1}), retrying in ${delay} ms:`, String(error));
           await sleep(delay);
         }
@@ -161,7 +166,8 @@ export function createForecastStore(deps: {
     return list;
   }
 
-  async function refreshDue(options: { force?: boolean; freshForMs?: number } = {}) {
+  async function refreshDue(options: { force?: boolean; freshForMs?: number; reconnected?: boolean } = {}) {
+    if (deps.isOffline?.() && !options.force) return;
     const list = await currentTargets();
     await Promise.all(
       list.map(async (target) => {
@@ -173,6 +179,7 @@ export function createForecastStore(deps: {
           inFlight: inFlight.has(target.key),
           now: now().getTime(),
           force: options.force,
+          reconnected: options.reconnected,
           freshForMs: moved ? 0 : options.freshForMs,
         });
         if (due) await fetchOne(target);

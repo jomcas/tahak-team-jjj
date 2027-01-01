@@ -4,7 +4,15 @@
 
 import { createClient, type PostgrestError } from '@supabase/supabase-js';
 import { buildPublishPayload, mapPathFor, packSnapshot, type PackSnapshot } from './publish';
-import type { DestinationRow, MountainRow, PackContent, PassageRow, TrailRow, WaypointRow } from './types';
+import type {
+  DestinationRow,
+  MountainPhotoRow,
+  MountainRow,
+  PackContent,
+  PassageRow,
+  TrailRow,
+  WaypointRow,
+} from './types';
 import type { DestinationValues, MountainValues, PassageValues, TrailValues } from './validate';
 import { planWaypointSave } from './waypoints';
 
@@ -19,7 +27,14 @@ export const supabase = createClient(url ?? 'http://localhost', anonKey ?? 'miss
 });
 
 const MAPS_BUCKET = 'maps';
+const PHOTOS_BUCKET = 'mountain-photos';
 const now = () => new Date().toISOString();
+
+export function photoPublicUrl(storagePath: string): string {
+  const base = (url ?? '').replace(/\/+$/, '');
+  const clean = storagePath.replace(/^\/+/, '');
+  return `${base}/storage/v1/object/public/${PHOTOS_BUCKET}/${clean}`;
+}
 
 /** A write the database refused, with a message a team member can act on. */
 export class WriteError extends Error {}
@@ -282,4 +297,184 @@ export async function publishPack(content: PackContent, map: File | null): Promi
     );
   }
   return published;
+}
+
+// Mountain Photo Gallery --------------------------------------------------------------------
+
+export async function listMountainPhotos(mountainId: string): Promise<MountainPhotoRow[] | null> {
+  const { data, error } = await supabase
+    .from('mountain_photos')
+    .select('*')
+    .eq('mountain_id', mountainId)
+    .order('is_cover', { ascending: false })
+    .order('position', { ascending: true })
+    .order('created_at', { ascending: true });
+  if (error) {
+    if (error.code === 'PGRST205' || error.code === '42P01') return null;
+    fail(error);
+  }
+  return (data ?? []) as MountainPhotoRow[];
+}
+
+export async function listMountainPhotoCounts(): Promise<Record<string, number>> {
+  const counts: Record<string, number> = {};
+  for (let page = 0; page < 20; page++) {
+    const from = page * 1000;
+    const to = from + 999;
+    const { data, error } = await supabase
+      .from('mountain_photos')
+      .select('mountain_id')
+      .range(from, to);
+    if (error) {
+      if (error.code === 'PGRST205' || error.code === '42P01') return counts;
+      fail(error);
+    }
+    const rows = (data ?? []) as { mountain_id: string }[];
+    for (const row of rows) counts[row.mountain_id] = (counts[row.mountain_id] ?? 0) + 1;
+    if (rows.length < 1000) break;
+  }
+  return counts;
+}
+
+export async function findMountainForDestination(
+  destinationId: string,
+): Promise<{ id: string; name: string } | null> {
+  const { data, error } = await supabase
+    .from('mountains')
+    .select('id, name')
+    .eq('destination_id', destinationId)
+    .limit(1);
+  if (error) {
+    if (error.code === 'PGRST205' || error.code === '42P01') return null;
+    fail(error);
+  }
+  const row = (data?.[0] as { id: string; name: string } | undefined) ?? null;
+  return row;
+}
+
+export type MountainPhotoUploadInput = {
+  caption: string;
+  credit: string;
+  license: string;
+  sourceUrl: string;
+  isCover: boolean;
+  position: number;
+  width: number | null;
+  height: number | null;
+};
+
+const PHOTO_EXT_BY_MIME: Record<string, string> = {
+  'image/webp': 'webp',
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+};
+
+export async function uploadMountainPhoto(
+  mountainId: string,
+  file: File,
+  input: MountainPhotoUploadInput,
+): Promise<MountainPhotoRow> {
+  if (file.size <= 0) throw new WriteError('The image file is empty.');
+  const ext = PHOTO_EXT_BY_MIME[file.type];
+  if (!ext) throw new WriteError('Use a WebP, JPEG, or PNG image.');
+  if (!input.credit.trim()) throw new WriteError('Photographer credit is required.');
+  if (!input.license.trim()) throw new WriteError('License is required.');
+
+  const key =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID().slice(0, 12)
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const storagePath = `${mountainId}/${key}.${ext}`;
+
+  const { error: uploadError } = await supabase.storage.from(PHOTOS_BUCKET).upload(storagePath, file, {
+    contentType: file.type,
+    cacheControl: '86400',
+    upsert: false,
+  });
+  if (uploadError) throw new WriteError(`Could not upload photo: ${uploadError.message}`);
+
+  if (input.isCover) {
+    const { error: unsetError } = await supabase
+      .from('mountain_photos')
+      .update({ is_cover: false, updated_at: now() })
+      .eq('mountain_id', mountainId)
+      .eq('is_cover', true);
+    if (unsetError) fail(unsetError);
+  }
+
+  const stamp = now();
+  const { data, error } = await supabase
+    .from('mountain_photos')
+    .insert({
+      mountain_id: mountainId,
+      storage_path: storagePath,
+      caption: input.caption.trim() || null,
+      credit: input.credit.trim(),
+      license: input.license.trim(),
+      source_url: input.sourceUrl.trim() || null,
+      position: Math.max(0, input.position),
+      is_cover: input.isCover,
+      width: input.width,
+      height: input.height,
+      bytes: file.size,
+      created_at: stamp,
+      updated_at: stamp,
+    })
+    .select();
+  if (error) {
+    await supabase.storage.from(PHOTOS_BUCKET).remove([storagePath]).catch(() => undefined);
+    fail(error);
+  }
+  return expectRows(data, 'Mountain photo')[0] as MountainPhotoRow;
+}
+
+export async function updateMountainPhoto(
+  id: string,
+  patch: { caption?: string | null; credit?: string; license?: string; source_url?: string | null; position?: number },
+): Promise<MountainPhotoRow> {
+  const { data, error } = await supabase
+    .from('mountain_photos')
+    .update({ ...patch, updated_at: now() })
+    .eq('id', id)
+    .select();
+  if (error) fail(error);
+  return expectRows(data, 'Mountain photo')[0] as MountainPhotoRow;
+}
+
+export async function setCoverMountainPhoto(mountainId: string, photoId: string): Promise<void> {
+  const stamp = now();
+  const clear = await supabase
+    .from('mountain_photos')
+    .update({ is_cover: false, updated_at: stamp })
+    .eq('mountain_id', mountainId)
+    .eq('is_cover', true)
+    .neq('id', photoId);
+  if (clear.error) fail(clear.error);
+  const { data, error } = await supabase
+    .from('mountain_photos')
+    .update({ is_cover: true, updated_at: stamp })
+    .eq('id', photoId)
+    .select('id');
+  if (error) fail(error);
+  expectRows(data, 'Cover photo');
+}
+
+export async function reorderMountainPhotos(orderedIds: readonly string[]): Promise<void> {
+  const stamp = now();
+  for (let i = 0; i < orderedIds.length; i++) {
+    const { data, error } = await supabase
+      .from('mountain_photos')
+      .update({ position: i, updated_at: stamp })
+      .eq('id', orderedIds[i])
+      .select('id');
+    if (error) fail(error);
+    expectRows(data, 'Photo order');
+  }
+}
+
+export async function deleteMountainPhoto(photo: MountainPhotoRow): Promise<void> {
+  const { data, error } = await supabase.from('mountain_photos').delete().eq('id', photo.id).select('id');
+  if (error) fail(error);
+  expectRows(data, 'Mountain photo');
+  await supabase.storage.from(PHOTOS_BUCKET).remove([photo.storage_path]).catch(() => undefined);
 }

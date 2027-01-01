@@ -116,6 +116,14 @@ export function createPackStore(deps: {
   const listeners = new Set<() => void>();
   const states = new Map<string, DownloadState>();
   const running = new Map<string, Promise<DestinationPack>>();
+  const storedCache = new Map<string, StoredPack | null>();
+  let downloadedCache: Destination[] | null = null;
+  let downloadedInflight: Promise<Destination[]> | null = null;
+
+  function invalidateDownloaded() {
+    downloadedCache = null;
+    downloadedInflight = null;
+  }
 
   function setState(destinationId: string, state: DownloadState) {
     if (state.status === 'idle') states.delete(destinationId);
@@ -124,12 +132,19 @@ export function createPackStore(deps: {
   }
 
   async function readStored(destinationId: string): Promise<StoredPack | null> {
+    if (storedCache.has(destinationId)) return storedCache.get(destinationId) ?? null;
     const text = await files.readText(`${destinationId}/${PACK_FILE}`);
-    if (text === null) return null;
+    if (text === null) {
+      storedCache.set(destinationId, null);
+      return null;
+    }
     try {
       const stored = JSON.parse(text) as StoredPack;
-      return stored.format === PACK_FORMAT ? stored : null;
+      const valid = stored.format === PACK_FORMAT ? stored : null;
+      storedCache.set(destinationId, valid);
+      return valid;
     } catch {
+      storedCache.set(destinationId, null);
       return null;
     }
   }
@@ -200,6 +215,8 @@ export function createPackStore(deps: {
         await files.remove(backup).catch(() => undefined);
       }
 
+      storedCache.set(id, stored);
+      invalidateDownloaded();
       setState(id, IDLE);
       return toPack(id, stored);
     } catch (error) {
@@ -213,13 +230,22 @@ export function createPackStore(deps: {
     listCatalog: () => catalog.listDestinations(),
 
     async listDownloaded() {
-      const names = await files.listDirectories('');
-      const packs = await Promise.all(
-        names.filter((name) => !name.startsWith('.') && /^[a-z0-9-]+$/.test(name)).map((name) => readStored(name)),
-      );
-      return packs
-        .flatMap((stored) => (stored ? [stored.content.destination] : []))
-        .sort((a, b) => a.name.localeCompare(b.name));
+      if (downloadedCache !== null) return downloadedCache;
+      if (downloadedInflight) return downloadedInflight;
+      downloadedInflight = (async () => {
+        const names = await files.listDirectories('');
+        const packs = await Promise.all(
+          names.filter((name) => !name.startsWith('.') && /^[a-z0-9-]+$/.test(name)).map((name) => readStored(name)),
+        );
+        const list = packs
+          .flatMap((stored) => (stored ? [stored.content.destination] : []))
+          .sort((a, b) => a.name.localeCompare(b.name));
+        downloadedCache = list;
+        return list;
+      })().finally(() => {
+        downloadedInflight = null;
+      });
+      return downloadedInflight;
     },
 
     async getPack(destinationId) {
@@ -232,6 +258,8 @@ export function createPackStore(deps: {
       const id = checkId(destinationId);
       if (running.has(id)) throw Error('Download in progress');
       await files.remove(id);
+      storedCache.set(id, null);
+      invalidateDownloaded();
       setState(id, IDLE);
     },
 

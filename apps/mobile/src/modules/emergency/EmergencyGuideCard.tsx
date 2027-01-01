@@ -2,6 +2,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { usePreferences, useStrings, useTheme } from '../../settings/preferences';
+import { AirplaneCallNote } from '../../shell/offline/NeedsInternetCard';
 import { textStyles } from '../../theme/typography';
 import { getGuide, GuideIcon, openGuide } from '../guides';
 import strings from './strings';
@@ -60,16 +61,19 @@ export function EmergencyGuideCard({ guideId, onOpened }: { guideId: string; onO
       </Pressable>
 
       {help.call911 ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={s.call911}
-          accessibilityHint={s.call911Hint}
-          onPress={() => void Linking.openURL('tel:911').catch(() => undefined)}
-          style={({ pressed }) => [styles.secondary, { backgroundColor: colors.tint, opacity: pressed ? 0.8 : 1 }]}
-        >
-          <MaterialCommunityIcons name="phone" size={20} color={colors.onTint} />
-          <Text style={[textStyles.bodyStrong, { color: colors.onTint }]}>{s.call911}</Text>
-        </Pressable>
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={s.call911}
+            accessibilityHint={s.call911Hint}
+            onPress={() => void Linking.openURL('tel:911').catch(() => undefined)}
+            style={({ pressed }) => [styles.secondary, { backgroundColor: colors.tint, opacity: pressed ? 0.8 : 1 }]}
+          >
+            <MaterialCommunityIcons name="phone" size={20} color={colors.onTint} />
+            <Text style={[textStyles.bodyStrong, { color: colors.onTint }]}>{s.call911}</Text>
+          </Pressable>
+          <AirplaneCallNote />
+        </>
       ) : null}
 
       {help.flare ? (

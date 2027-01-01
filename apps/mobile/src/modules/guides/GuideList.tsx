@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { EmptyState } from '../../shell/EmptyState';
+import { OfflineStrip } from '../../shell/offline';
 import { usePreferences, useStrings, useTheme } from '../../settings/preferences';
 import { TahakIcon } from '../../theme/TahakIcon';
 import { textStyles } from '../../theme/typography';
@@ -105,23 +106,26 @@ export function GuideList({ onOpen }: { onOpen: (id: string) => void }) {
         contentContainerStyle={styles.content}
         stickySectionHeadersEnabled={false}
         ListHeaderComponent={
-          searching ? (
-            <View style={styles.resultsRow}>
-              <Text style={[textStyles.label, styles.resultsText, { color: colors.muted }]}>
-                {matchCount === 1 ? s.resultsOne : fill(s.results, { n: matchCount })}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                hitSlop={8}
-                onPress={() => {
-                  setQuery('');
-                  setFilter('all');
-                }}
-              >
-                <Text style={[textStyles.labelStrong, { color: colors.ink }]}>{s.filterReset}</Text>
-              </Pressable>
-            </View>
-          ) : null
+          <>
+            <OfflineStrip quiet />
+            {searching ? (
+              <View style={styles.resultsRow}>
+                <Text style={[textStyles.label, styles.resultsText, { color: colors.muted }]}>
+                  {matchCount === 1 ? s.resultsOne : fill(s.results, { n: matchCount })}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  onPress={() => {
+                    setQuery('');
+                    setFilter('all');
+                  }}
+                >
+                  <Text style={[textStyles.labelStrong, { color: colors.ink }]}>{s.filterReset}</Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </>
         }
         ListEmptyComponent={
           <EmptyState

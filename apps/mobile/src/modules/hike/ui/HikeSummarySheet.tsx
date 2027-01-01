@@ -1,9 +1,19 @@
+import { ReelExport } from './ReelExport';
 import {TahakIcon} from '../../../theme/TahakIcon';
 import {useLocalSnapshot} from '../../../settings/useLocalSnapshot';
 import {starsStore} from '../../stars';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useStrings, useTheme } from '../../../settings/preferences';
@@ -77,6 +87,18 @@ export function HikeSummarySheet({
   const s = useStrings(strings);
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
+
+  const isLandscape = windowWidth > windowHeight;
+  const maxCardWidth = 640;
+  const centeredInset = windowWidth > maxCardWidth + 40 ? Math.round((windowWidth - maxCardWidth) / 2) : 0;
+  const sideInset = Math.max(centeredInset, isLandscape ? Math.max(insets.left, insets.right) : 0);
+  const targetRatio = isLandscape ? 0.58 : windowHeight < 700 ? 0.52 : 0.48;
+  const maxAllowedHeight = Math.max(200, windowHeight - topClearance - 96);
+  const sheetMaxHeight = Math.min(maxAllowedHeight, Math.round(windowHeight * targetRatio));
+  const innerWidth = windowWidth - sideInset * 2 - 28;
+  const twoColStats = innerWidth < 360 || fontScale >= 1.25;
+  const statBoxStyle = twoColStats ? styles.statBoxTwo : styles.statBoxThree;
 
   const awards = useLocalSnapshot(starsStore);
   const earned = !preview && hikeId ? Object.values(awards).find((a) => a.hikeId === hikeId) : undefined;
@@ -199,8 +221,15 @@ export function HikeSummarySheet({
         style={[
           styles.sheet,
           {
+            left: sideInset,
+            right: sideInset,
+            maxHeight: sheetMaxHeight,
             backgroundColor: colors.surface,
             borderTopColor: colors.line,
+            borderLeftWidth: sideInset > 0 ? StyleSheet.hairlineWidth : 0,
+            borderRightWidth: sideInset > 0 ? StyleSheet.hairlineWidth : 0,
+            borderLeftColor: colors.line,
+            borderRightColor: colors.line,
             paddingBottom: Math.max(insets.bottom, 14),
           },
         ]}
@@ -226,7 +255,7 @@ export function HikeSummarySheet({
           </Pressable>
         </View>
 
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView nestedScrollEnabled contentContainerStyle={styles.content}>
           {endingLabel ? (
             <View style={[styles.endingRow, { backgroundColor: colors.page, borderColor: colors.line }]}>
               <MaterialCommunityIcons name={headerIcon} size={18} color={colors.muted} />
@@ -234,21 +263,25 @@ export function HikeSummarySheet({
             </View>
           ) : null}
           {earned ? (
-            <View style={[styles.endingRow, { borderColor: colors.line }]}>
+            <View style={[styles.endingRow, { backgroundColor: colors.tint, borderColor: colors.line }]}>
               <TahakIcon name="star" color={colors.trail} size={18} />
-              <Text style={[textStyles.labelStrong, { color: colors.ink }]}>
+              <Text style={[textStyles.labelStrong, styles.grow, { color: colors.onTint }]}>
                 {fill(s.earnedStars, { n: earned.value })}
               </Text>
             </View>
           ) : null}
           <View style={[styles.playerCard, { backgroundColor: colors.page, borderColor: colors.line }]}>
             <View style={styles.playerTop}>
-              <Text style={[textStyles.labelStrong, { color: colors.muted }]}>{s.timelapseTitle}</Text>
+              <Text style={[textStyles.labelStrong, styles.grow, { color: colors.muted }]}>{s.timelapseTitle}</Text>
               {canReplay ? (
                 <Pressable
                   accessibilityRole="button"
+                  hitSlop={8}
                   onPress={cycleSpeed}
-                  style={[styles.speedPill, { backgroundColor: colors.tint }]}
+                  style={({ pressed }) => [
+                    styles.speedPill,
+                    { backgroundColor: colors.tint, opacity: pressed ? 0.75 : 1 },
+                  ]}
                 >
                   <Text style={[textStyles.labelStrong, styles.tabular, { color: colors.onTint }]}>
                     {fill(s.timelapseSpeed, { speed })}
@@ -290,31 +323,74 @@ export function HikeSummarySheet({
           </View>
 
           <MemoryStrip memories={memories} activeId={activeMemoryId} onOpen={openMemory} />
+          {!preview && <ReelExport memories={memories} pause={() => setPlaying(false)} />}
 
           <View style={styles.summaryGrid}>
-            <View style={[styles.statBox, { backgroundColor: colors.page }]}>
+            <View style={[styles.statBox, statBoxStyle, { backgroundColor: colors.page }]}>
               <Text style={[textStyles.label, { color: colors.muted }]}>{s.statDistance}</Text>
-              <Text style={[styles.statVal, { color: colors.ink }]}>{formatDistance(recording.distanceM)}</Text>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.78}
+                style={[styles.statVal, { color: colors.ink }]}
+              >
+                {formatDistance(recording.distanceM)}
+              </Text>
             </View>
-            <View style={[styles.statBox, { backgroundColor: colors.page }]}>
+            <View style={[styles.statBox, statBoxStyle, { backgroundColor: colors.page }]}>
               <Text style={[textStyles.label, { color: colors.muted }]}>{s.statSteps}</Text>
-              <Text style={[styles.statVal, { color: colors.trail }]}>{formatSteps(recording.steps)}</Text>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.78}
+                style={[styles.statVal, { color: colors.trail }]}
+              >
+                {formatSteps(recording.steps)}
+              </Text>
             </View>
-            <View style={[styles.statBox, { backgroundColor: colors.page }]}>
+            <View style={[styles.statBox, statBoxStyle, { backgroundColor: colors.page }]}>
               <Text style={[textStyles.label, { color: colors.muted }]}>{s.statElevGain}</Text>
-              <Text style={[styles.statVal, { color: colors.ink }]}>{elevGainText}</Text>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.78}
+                style={[styles.statVal, { color: colors.ink }]}
+              >
+                {elevGainText}
+              </Text>
             </View>
-            <View style={[styles.statBox, { backgroundColor: colors.page }]}>
+            <View style={[styles.statBox, statBoxStyle, { backgroundColor: colors.page }]}>
               <Text style={[textStyles.label, { color: colors.muted }]}>{s.statMovingTime}</Text>
-              <Text style={[styles.statVal, { color: colors.ink }]}>{formatClock(movingS)}</Text>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.78}
+                style={[styles.statVal, { color: colors.ink }]}
+              >
+                {formatClock(movingS)}
+              </Text>
             </View>
-            <View style={[styles.statBox, { backgroundColor: colors.page }]}>
+            <View style={[styles.statBox, statBoxStyle, { backgroundColor: colors.page }]}>
               <Text style={[textStyles.label, { color: colors.muted }]}>{s.statMaxElev}</Text>
-              <Text style={[styles.statVal, { color: colors.ink }]}>{maxElevText}</Text>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.78}
+                style={[styles.statVal, { color: colors.ink }]}
+              >
+                {maxElevText}
+              </Text>
             </View>
-            <View style={[styles.statBox, { backgroundColor: colors.page }]}>
+            <View style={[styles.statBox, statBoxStyle, { backgroundColor: colors.page }]}>
               <Text style={[textStyles.label, { color: colors.muted }]}>{s.statAvgPace}</Text>
-              <Text style={[styles.statVal, { color: colors.ink }]}>{formatPace(paceS)}</Text>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.78}
+                style={[styles.statVal, { color: colors.ink }]}
+              >
+                {formatPace(paceS)}
+              </Text>
             </View>
           </View>
 
@@ -384,6 +460,7 @@ function MemoryStrip({
             <Pressable
               key={memory.id}
               accessibilityRole="button"
+              accessibilityState={{ selected: memory.id === activeId }}
               accessibilityLabel={fill(isPhoto(memory) ? s.memoryPhotoPin : s.memoryVideoPin, {
                 distance: formatDistance(memory.distanceM),
               })}
@@ -428,7 +505,6 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    maxHeight: '45%',
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -452,19 +528,24 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   grow: {
     flex: 1,
+    minWidth: 0,
   },
   doneBtn: {
     borderRadius: 12,
     paddingHorizontal: 16,
-    minHeight: 40,
+    minHeight: 44,
+    minWidth: 64,
+    flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },
   content: {
     padding: 14,
+    paddingBottom: 18,
     gap: 12,
   },
   endingRow: {
@@ -486,11 +567,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
   },
   speedPill: {
     borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    minHeight: 36,
+    minWidth: 48,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   playerRow: {
     flexDirection: 'row',
@@ -501,11 +587,13 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
+    flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },
   scrubberBox: {
     flex: 1,
+    minWidth: 0,
     gap: 6,
   },
   track: {
@@ -520,8 +608,10 @@ const styles = StyleSheet.create({
   },
   replayStats: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
-    gap: 6,
+    columnGap: 10,
+    rowGap: 2,
   },
   tabular: {
     fontVariant: ['tabular-nums'],
@@ -532,10 +622,18 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   statBox: {
-    width: '31.4%',
+    minWidth: 0,
     borderRadius: 12,
     padding: 10,
     gap: 2,
+  },
+  statBoxThree: {
+    flexBasis: '30%',
+    flexGrow: 1,
+  },
+  statBoxTwo: {
+    flexBasis: '47%',
+    flexGrow: 1,
   },
   statVal: {
     ...textStyles.number,
@@ -547,8 +645,10 @@ const styles = StyleSheet.create({
   },
   stripHead: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'baseline',
     justifyContent: 'space-between',
+    gap: 6,
   },
   stripRow: {
     gap: 8,
@@ -584,8 +684,10 @@ const styles = StyleSheet.create({
   },
   totalRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
     paddingHorizontal: 4,
   },
 });

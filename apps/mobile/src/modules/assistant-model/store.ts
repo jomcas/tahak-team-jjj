@@ -5,6 +5,7 @@ import { Linking } from 'react-native';
 
 import diagnostics from '../../../modules/tahak-diagnostics';
 import { loadSetting, saveSetting } from '../../settings/storage';
+import { isOffline, onReconnect } from '../../shell/connectivity';
 import { createModelDownloader, type ModelDownloader, type ModelState } from './downloader';
 import { createExpoModelFs, removeTestFolder } from './expoModelFs';
 import { MANIFESTS, MODEL_MANIFEST, type ModelManifest, type ModelSource } from './manifest';
@@ -20,9 +21,11 @@ const WANTED_KEY = 'modelDownloadWanted';
 const fs = createExpoModelFs();
 const log = (message: string) => diagnostics.log(MODEL_LOG_TAG, `[${current.manifest.id}] ${message}`);
 
+const canRetry = () => !isOffline();
+
 let current: { manifest: ModelManifest; downloader: ModelDownloader } = {
   manifest: MODEL_MANIFEST,
-  downloader: createModelDownloader({ fs, manifest: MODEL_MANIFEST, log: (m) => log(m) }),
+  downloader: createModelDownloader({ fs, manifest: MODEL_MANIFEST, log: (m) => log(m), canRetry }),
 };
 
 const listeners = new Set<() => void>();
@@ -32,7 +35,7 @@ let unsubscribe = current.downloader.subscribe(notify);
 function switchTo(manifest: ModelManifest) {
   unsubscribe();
   current.downloader.dispose();
-  current = { manifest, downloader: createModelDownloader({ fs, manifest, log: (m) => log(m) }) };
+  current = { manifest, downloader: createModelDownloader({ fs, manifest, log: (m) => log(m), canRetry }) };
   unsubscribe = current.downloader.subscribe(notify);
   log(`source is now ${manifest.id}: ${current.downloader.getState().status}`);
   notify();
@@ -94,7 +97,11 @@ async function switchSource(source: ModelSource, fresh: boolean) {
   switchTo(manifest);
 }
 
-type StoreGlobals = { tahakModelLinks?: { remove(): void }; tahakModelInitialUrlSeen?: boolean };
+type StoreGlobals = {
+  tahakModelLinks?: { remove(): void };
+  tahakModelReconnect?: () => void;
+  tahakModelInitialUrlSeen?: boolean;
+};
 const globals = globalThis as StoreGlobals;
 
 async function restore() {
@@ -110,6 +117,9 @@ function handleLink(url: string | null) {
 /** Reads the saved choices, resumes a wanted download, and (dev only) listens for setup links. */
 function init() {
   void restore();
+  // An interrupted download continues as soon as the internet is back. Fast Refresh re-runs this.
+  globals.tahakModelReconnect?.();
+  globals.tahakModelReconnect = onReconnect(() => current.downloader.retry());
   if (!__DEV__) return;
   if (!globals.tahakModelInitialUrlSeen) {
     globals.tahakModelInitialUrlSeen = true;

@@ -21,6 +21,7 @@ import {
   type MountainForm,
 } from '../lib/validate';
 import { errorMessage, Field, Notice } from './Field';
+import { PhotosPanel } from './PhotosPanel';
 import { TrailMap } from './TrailMap';
 
 const DEFAULT_CENTER: LngLat = [121.0, 14.6];
@@ -28,11 +29,13 @@ const PAGE_STEP = 100;
 
 export function MountainsDirectory({
   mountains,
+  photoCounts,
   onChanged,
   onOpenDestination,
   onPromote,
 }: {
   mountains: MountainRow[] | null;
+  photoCounts: Record<string, number>;
   onChanged: () => void;
   onOpenDestination: (destinationId: string) => void;
   onPromote: (mountain: MountainRow) => void;
@@ -40,6 +43,7 @@ export function MountainsDirectory({
   const [query, setQuery] = useState('');
   const [levelFilter, setLevelFilter] = useState<'all' | MountainLevel>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | MountainStatus>('all');
+  const [photoFilter, setPhotoFilter] = useState<'all' | 'has' | 'none'>('all');
   const [limit, setLimit] = useState(PAGE_STEP);
   const [editing, setEditing] = useState<MountainRow | 'new' | null>(null);
 
@@ -49,13 +53,16 @@ export function MountainsDirectory({
     return mountains.filter((m) => {
       if (levelFilter !== 'all' && m.level !== levelFilter) return false;
       if (statusFilter !== 'all' && m.status !== statusFilter) return false;
+      const photos = photoCounts[m.id] ?? 0;
+      if (photoFilter === 'has' && photos === 0) return false;
+      if (photoFilter === 'none' && photos > 0) return false;
       if (!q) return true;
       const hay = [m.name, ...m.alt_names, m.municipality ?? '', m.province ?? '', m.region ?? '', m.island_group ?? '']
         .join(' ')
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [mountains, query, levelFilter, statusFilter]);
+  }, [mountains, photoCounts, query, levelFilter, statusFilter, photoFilter]);
 
   if (mountains === null) {
     return (
@@ -141,6 +148,19 @@ export function MountainsDirectory({
             <option value="not_confirmed">Not confirmed</option>
           </select>
         </Field>
+        <Field label="Photos">
+          <select
+            value={photoFilter}
+            onChange={(e) => {
+              setPhotoFilter(e.target.value as 'all' | 'has' | 'none');
+              setLimit(PAGE_STEP);
+            }}
+          >
+            <option value="all">Any</option>
+            <option value="has">Has photos</option>
+            <option value="none">No photos yet</option>
+          </select>
+        </Field>
       </div>
 
       <p className="muted small">
@@ -154,54 +174,65 @@ export function MountainsDirectory({
             <th>Place</th>
             <th>Elev</th>
             <th>Level</th>
+            <th>Photos</th>
             <th>Status</th>
             <th />
           </tr>
         </thead>
         <tbody>
-          {shown.map((m) => (
-            <tr key={m.id}>
-              <td>
-                <strong>{m.name}</strong>
-                {m.alt_names.length > 0 ? (
-                  <>
-                    <br />
-                    <span className="muted small">aka {m.alt_names.join(', ')}</span>
-                  </>
-                ) : null}
-              </td>
-              <td>{[m.municipality, m.province].filter(Boolean).join(', ') || m.region || '—'}</td>
-              <td>{m.elevation_m == null ? '—' : `${m.elevation_m} m`}</td>
-              <td>
-                <span className={`chip ${m.level === 'trail' ? 'added' : m.level === 'facts' ? 'changed' : ''}`}>
-                  {m.level}
-                </span>
-              </td>
-              <td>
-                {m.status === 'not_confirmed' ? (
-                  <span className="muted small">not confirmed</span>
-                ) : (
-                  <span className="chip removed">{m.status}</span>
-                )}
-              </td>
-              <td>
-                <div className="actions" style={{ marginTop: 0 }}>
-                  <button className="quiet" onClick={() => setEditing(m)}>
-                    Edit
-                  </button>
-                  {m.destination_id ? (
-                    <button className="quiet" onClick={() => onOpenDestination(m.destination_id!)}>
-                      Open Pack
-                    </button>
+          {shown.map((m) => {
+            const photoCount = photoCounts[m.id] ?? 0;
+            return (
+              <tr key={m.id}>
+                <td>
+                  <strong>{m.name}</strong>
+                  {m.alt_names.length > 0 ? (
+                    <>
+                      <br />
+                      <span className="muted small">aka {m.alt_names.join(', ')}</span>
+                    </>
+                  ) : null}
+                </td>
+                <td>{[m.municipality, m.province].filter(Boolean).join(', ') || m.region || '—'}</td>
+                <td>{m.elevation_m == null ? '—' : `${m.elevation_m} m`}</td>
+                <td>
+                  <span className={`chip ${m.level === 'trail' ? 'added' : m.level === 'facts' ? 'changed' : ''}`}>
+                    {m.level}
+                  </span>
+                </td>
+                <td>
+                  {photoCount > 0 ? (
+                    <span className="chip added">{photoCount}</span>
                   ) : (
-                    <button className="quiet" onClick={() => onPromote(m)}>
-                      + Add Trail
-                    </button>
+                    <span className="muted small">—</span>
                   )}
-                </div>
-              </td>
-            </tr>
-          ))}
+                </td>
+                <td>
+                  {m.status === 'not_confirmed' ? (
+                    <span className="muted small">not confirmed</span>
+                  ) : (
+                    <span className="chip removed">{m.status}</span>
+                  )}
+                </td>
+                <td>
+                  <div className="actions" style={{ marginTop: 0 }}>
+                    <button className="quiet" onClick={() => setEditing(m)}>
+                      Edit & Photos
+                    </button>
+                    {m.destination_id ? (
+                      <button className="quiet" onClick={() => onOpenDestination(m.destination_id!)}>
+                        Open Pack
+                      </button>
+                    ) : (
+                      <button className="quiet" onClick={() => onPromote(m)}>
+                        + Add Trail
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
 
@@ -488,6 +519,19 @@ function MountainEditor({
           </button>
         </div>
       </div>
+
+      {mountain ? (
+        <PhotosPanel
+          mountainId={mountain.id}
+          mountainName={mountain.name}
+          onChanged={() => onSaved(mountain)}
+        />
+      ) : (
+        <div className="card">
+          <h3>Photo Gallery</h3>
+          <p className="muted small">Save this mountain first to upload photos to its gallery.</p>
+        </div>
+      )}
     </form>
   );
 }

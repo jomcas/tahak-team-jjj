@@ -7,7 +7,7 @@ import { PermissionsAndroid, Platform, type Permission } from 'react-native';
 
 import { nearbyLink } from '../../../modules/tahak-nearby';
 import { hikeStore } from '../hike';
-import { attachGroupTransport, detachGroupTransport, removeMember, sendPosition } from './alertsStore';
+import { attachGroupTransport, detachGroupTransport, markMemberOutOfRange, removeMember, sendPosition } from './alertsStore';
 import { createGroupSession, shouldSharePosition, type GroupSessionView } from './groupSession';
 import { nearbyPermissionsGranted, nearbyRuntimePermissions } from './nearbyPermissions';
 import type { AlertPosition } from './types';
@@ -38,6 +38,7 @@ export const groupSession = createGroupSession({
   attach: attachGroupTransport,
   detach: detachGroupTransport,
   removeMember,
+  markMemberOutOfRange,
   onStart: watchHike,
 });
 
@@ -78,16 +79,17 @@ export function useMemberName(): [string, (name: string) => void] {
   return [name, save];
 }
 
-/** Sends this phone's position to the group while it is linked, every few seconds. */
+/** Sends this phone's position to the group while it is linked, every few seconds, and immediately after relinking. */
 export function useGroupPositionSharing(position: AlertPosition | null) {
   const view = useGroupSession();
   const linked = groupSession.isLinked();
   const last = useRef<{ position: AlertPosition; sentAt: number } | null>(null);
-  // A new group (or a new member list) gets this phone's dot straight away.
+  // A new group, a new member list, or a reconnect gets this phone's dot straight away.
   const members = view.group ? Object.keys(view.group.members).length : 0;
+  const reconnectedAt = view.reconnectedAt;
   useEffect(() => {
     last.current = null;
-  }, [view.group?.hikeId, members]);
+  }, [view.group?.hikeId, members, reconnectedAt]);
 
   const latitude = position?.latitude;
   const longitude = position?.longitude;
@@ -98,5 +100,5 @@ export function useGroupPositionSharing(position: AlertPosition | null) {
     if (!shouldSharePosition(last.current, at, now)) return;
     last.current = { position: at, sentAt: now };
     sendPosition(at, now);
-  }, [linked, latitude, longitude, members]);
+  }, [linked, latitude, longitude, members, reconnectedAt]);
 }

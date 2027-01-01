@@ -95,7 +95,7 @@ export type Attempt = { at: number; failed: boolean };
  * Whether to fetch a place's Forecast now. Never while a fetch runs. A hiker's tap (force)
  * always fetches. Otherwise: no Forecast yet, or the last try failed, or it is older than
  * freshForMs; but never sooner than retryEveryMs after the last try, so an offline phone
- * isn't hammered.
+ * isn't hammered. When the internet has just come back, that wait is skipped.
  */
 export function shouldRefresh(input: {
   fetchedAt: string | null;
@@ -104,10 +104,11 @@ export function shouldRefresh(input: {
   now: number;
   force?: boolean;
   freshForMs?: number;
+  reconnected?: boolean;
 }): boolean {
   if (input.inFlight) return false;
   if (input.force) return true;
-  if (input.lastAttempt && input.now - input.lastAttempt.at < REFRESH.retryEveryMs) return false;
+  if (!input.reconnected && input.lastAttempt && input.now - input.lastAttempt.at < REFRESH.retryEveryMs) return false;
   if (input.fetchedAt === null) return true;
   if (input.lastAttempt?.failed) return true;
   const fetched = Date.parse(input.fetchedAt);

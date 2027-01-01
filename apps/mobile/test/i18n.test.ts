@@ -35,15 +35,19 @@ const SAME_IN_BOTH = new Set([
   'Campsite',
   // Glossary terms used as is (CONTEXT.md).
   'Destination',
+  'Solo Hike',
   'Group Hike',
-  // The map's licence notice (Hike map) stays as written.
+  'Assistant',
+  'SOS Flare',
+  // The map's licence notice (Hike map) and copyright photo credit stay as written.
   '© OpenStreetMap contributors · © Protomaps',
+  '© {credit} · {license}',
 ]);
 
 const srcDir = join(import.meta.dirname, '..', 'src');
 
 function catalogFiles(): string[] {
-  const files = [join(srcDir, 'i18n', 'shell.strings.ts')];
+  const files = ['shell', 'offline'].map((name) => join(srcDir, 'i18n', `${name}.strings.ts`));
   const modulesDir = join(srcDir, 'modules');
   for (const entry of readdirSync(modulesDir, { withFileTypes: true })) {
     const file = join(modulesDir, entry.name, 'strings.ts');

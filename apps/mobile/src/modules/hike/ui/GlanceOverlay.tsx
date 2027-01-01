@@ -24,10 +24,13 @@ const DARK = palettes.night;
 export function GlanceOverlay({
   startedAt,
   view,
+  groupStatusLine,
   onUnlock,
 }: {
   startedAt: number;
   view: HikeView | null;
+  /** Quiet one-line Group Hike status on the black Glance screen; null on Solo Hike. */
+  groupStatusLine?: string | null;
   onUnlock: () => void;
 }) {
   const s = useStrings(strings);
@@ -82,6 +85,15 @@ export function GlanceOverlay({
         <View style={[styles.track, { backgroundColor: DARK.peach, borderColor: DARK.trailOutline }]}>
           <View style={[styles.bar, { backgroundColor: DARK.trail, width: `${percent}%` }]} />
         </View>
+
+        {groupStatusLine ? (
+          <View style={styles.groupRow}>
+            <MaterialCommunityIcons name="account-group" size={16} color={DARK.primary} />
+            <Text numberOfLines={1} style={[textStyles.labelStrong, { color: DARK.ink }]}>
+              {groupStatusLine}
+            </Text>
+          </View>
+        ) : null}
       </View>
 
       <View style={styles.bottom}>
@@ -157,5 +169,11 @@ const styles = StyleSheet.create({
   },
   grow: {
     flex: 1,
+  },
+  groupRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 4,
   },
 });

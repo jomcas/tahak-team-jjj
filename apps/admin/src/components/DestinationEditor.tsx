@@ -1,26 +1,33 @@
-// One Destination Pack: its details, Trails, Waypoints, reference passages, and publishing.
+// One Destination Pack: its details, Trails, Waypoints, reference passages, Photos, and publishing.
 
 import { useCallback, useEffect, useState } from 'react';
-import { loadPack } from '../lib/api';
+import { findMountainForDestination, loadPack } from '../lib/api';
 import type { PackContent } from '../lib/types';
 import { DestinationDetails } from './DestinationDetails';
 import { errorMessage, Notice } from './Field';
 import { PassagesPanel } from './PassagesPanel';
+import { PhotosPanel } from './PhotosPanel';
 import { PublishPanel } from './PublishPanel';
 import { TrailsPanel } from './TrailsPanel';
 import { WaypointsPanel } from './WaypointsPanel';
 
-const TABS = ['Details', 'Trails', 'Waypoints', 'Reference passages', 'Publish'] as const;
+const TABS = ['Details', 'Trails', 'Waypoints', 'Reference passages', 'Photos', 'Publish'] as const;
 type Tab = (typeof TABS)[number];
 
 export function DestinationEditor({ destinationId, onChanged }: { destinationId: string; onChanged: () => void }) {
   const [pack, setPack] = useState<PackContent | null>(null);
+  const [linkedMountain, setLinkedMountain] = useState<{ id: string; name: string } | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('Details');
 
   const reload = useCallback(async () => {
     try {
-      setPack(await loadPack(destinationId));
+      const [loaded, mountain] = await Promise.all([
+        loadPack(destinationId),
+        findMountainForDestination(destinationId),
+      ]);
+      setPack(loaded);
+      setLinkedMountain(mountain);
       setError(null);
     } catch (failure) {
       setError(errorMessage(failure));
@@ -58,6 +65,23 @@ export function DestinationEditor({ destinationId, onChanged }: { destinationId:
       {tab === 'Trails' ? <TrailsPanel pack={pack} onSaved={saved} /> : null}
       {tab === 'Waypoints' ? <WaypointsPanel pack={pack} onSaved={saved} /> : null}
       {tab === 'Reference passages' ? <PassagesPanel pack={pack} onSaved={saved} /> : null}
+      {tab === 'Photos' ? (
+        linkedMountain ? (
+          <PhotosPanel
+            mountainId={linkedMountain.id}
+            mountainName={linkedMountain.name}
+            onChanged={onChanged}
+          />
+        ) : (
+          <div className="card">
+            <h3>Photo Gallery</h3>
+            <Notice tone="caution">
+              No row in <code>public.mountains</code> is linked to Destination <code>{destinationId}</code> yet. Open the
+              Mountains tab to link or add this mountain first.
+            </Notice>
+          </div>
+        )
+      ) : null}
       {tab === 'Publish' ? <PublishPanel pack={pack} onPublished={saved} /> : null}
     </>
   );

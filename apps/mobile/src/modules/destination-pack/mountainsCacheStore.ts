@@ -1,7 +1,8 @@
 // Offline cache for the Philippine mountains catalog (ADR 0002). Written atomically via
-// a temp file so a mid-write crash never corrupts offline search.
+// a temp file so a mid-write crash never corrupts offline search. Keeps an in-memory copy
+// after the first read/write and skips redundant disk writes when content is unchanged.
 
-import type { Mountain } from './mountainTypes.ts';
+import type { Mountain, TrailPreview } from './mountainTypes.ts';
 
 export type CacheFileApi = {
   readText(path: string): Promise<string | null>;
@@ -20,8 +21,14 @@ type CachePayload = {
   mountains: Mountain[];
 };
 
+export type MountainsCacheMeta = {
+  mountains: Mountain[];
+  savedAt: string | null;
+};
+
 export type MountainsCacheStore = {
   read(): Promise<Mountain[] | null>;
+  readWithMeta(): Promise<MountainsCacheMeta | null>;
   write(mountains: Mountain[]): Promise<void>;
 };
 
@@ -29,20 +36,37 @@ export function createMountainsCacheStore(
   files: CacheFileApi,
   now: () => Date = () => new Date(),
 ): MountainsCacheStore {
+  let lastSerialized: string | null = null;
+
+  async function readWithMeta(): Promise<MountainsCacheMeta | null> {
+    const text = await files.readText(CACHE_FILE);
+    if (!text) return null;
+    try {
+      const parsed = JSON.parse(text) as Partial<CachePayload>;
+      if (parsed.version !== CACHE_VERSION || !Array.isArray(parsed.mountains)) return null;
+      lastSerialized = JSON.stringify(parsed.mountains);
+      return {
+        mountains: parsed.mountains,
+        savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : null,
+      };
+    } catch {
+      return null;
+    }
+  }
+
   return {
     async read() {
-      const text = await files.readText(CACHE_FILE);
-      if (!text) return null;
-      try {
-        const parsed = JSON.parse(text) as Partial<CachePayload>;
-        if (parsed.version !== CACHE_VERSION || !Array.isArray(parsed.mountains)) return null;
-        return parsed.mountains;
-      } catch {
-        return null;
-      }
+      const meta = await readWithMeta();
+      return meta ? meta.mountains : null;
     },
 
+    readWithMeta,
+
     async write(mountains) {
+      const serialized = JSON.stringify(mountains);
+      // Skip ~2 MB flash rewrite when the catalog content is byte-identical.
+      if (lastSerialized === serialized) return;
+
       const payload: CachePayload = {
         version: CACHE_VERSION,
         savedAt: now().toISOString(),
@@ -51,26 +75,36 @@ export function createMountainsCacheStore(
       await files.writeText(CACHE_TMP, JSON.stringify(payload));
       await files.remove(CACHE_FILE);
       await files.move(CACHE_TMP, CACHE_FILE);
+      lastSerialized = serialized;
     },
   };
 }
 
 // Store only the comparison fields. No geometry, passages, or Waypoints in the directory.
+// Uses O(N + M) Map grouping instead of per-mountain array scanning.
 export function withTrailPreviews(
   mountains: Mountain[],
-  trails: readonly (import('./mountainTypes').TrailPreview & { destinationId: string })[],
+  trails: readonly (TrailPreview & { destinationId: string })[],
   previous: readonly Mountain[],
 ) {
   const old = new Map(previous.map((m) => [m.id, m]));
+  const trailsByDest = new Map<string, (TrailPreview & { destinationId: string })[]>();
+  for (const t of trails) {
+    const bucket = trailsByDest.get(t.destinationId);
+    if (bucket) bucket.push(t);
+    else trailsByDest.set(t.destinationId, [t]);
+  }
+
   return mountains.map((m) => {
     if (!m.destinationId || m.level !== 'trail') return m;
     const cached = old.get(m.id);
     const before = cached?.destinationId === m.destinationId ? cached : undefined;
     const fallback = m.trails ?? before?.trails ?? [];
-    const rows = trails.filter((t) => t.destinationId === m.destinationId);
+    const rows = trailsByDest.get(m.destinationId) ?? [];
     const fact = m.published.length === 1 ? m.published[0] : null;
+    const fallbackById = fallback.length > 0 ? new Map(fallback.map((f) => [f.id, f])) : null;
     const previews = (rows.length ? rows : fallback).map((t) => {
-      const prior = fallback.find((f) => f.id === t.id);
+      const prior = fallbackById?.get(t.id);
       return {
         id: t.id,
         name: t.name,

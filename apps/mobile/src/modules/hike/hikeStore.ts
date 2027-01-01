@@ -42,7 +42,7 @@ export type RunningHike = {
 };
 
 type State = {
-  pendingMap: { destinationId: string; trailId: string; start: boolean; replayId?: string } | null;
+  pendingMap: { destinationId: string; trailId: string; start: boolean; mode?: "solo" | "group"; replayId?: string } | null;
   hike: RunningHike | null;
   /** A simulate link waiting for the Hike tab and its pack. */
   pendingSimulation: Extract<HikeLink, { action: 'simulate' }> | null;

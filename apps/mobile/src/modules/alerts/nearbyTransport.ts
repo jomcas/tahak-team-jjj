@@ -26,6 +26,7 @@ import {
   canAdmit,
   dissolve,
   isGroupLinked,
+  markReconnecting,
   removeGroupMember,
   rosterOf,
   soloHike,
@@ -52,6 +53,8 @@ import type { Alert, MemberPosition } from './types.ts';
 export const NEARBY_SERVICE_ID = 'com.tahak.app.grouphike';
 /** A connection that has not proved the join secret by then is dropped. */
 export const HELLO_TIMEOUT_MS = 15_000;
+/** Growing pauses between automatic discovery retries after a member loses the leader. */
+export const RECONNECT_DELAYS_MS: readonly number[] = [2_000, 5_000, 10_000, 20_000, 30_000];
 
 type Subscription = { remove(): void };
 type Unsubscribe = () => void;
@@ -87,6 +90,7 @@ export type NearbyTransportOptions = {
   self: GroupMemberInfo;
   serviceId?: string;
   helloTimeoutMs?: number;
+  reconnectDelaysMs?: readonly number[];
   random?: () => number;
   log?: (line: string) => void;
 };
@@ -95,6 +99,7 @@ export class NearbyTransport implements AlertTransport {
   private readonly link: NearbyLink;
   private readonly serviceId: string;
   private readonly helloTimeoutMs: number;
+  private readonly reconnectDelaysMs: readonly number[];
   private readonly random: () => number;
   private readonly log: (line: string) => void;
 
@@ -110,18 +115,23 @@ export class NearbyTransport implements AlertTransport {
   /** Member: the leader's endpoint once found, and once connected. */
   private requestedLeader: string | null = null;
   private leaderEndpointId: string | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectAttempt = 0;
 
   private subscriptions: Subscription[] = [];
   private readonly alertListeners = new Set<(alert: Alert) => void>();
   private readonly positionListeners = new Set<(update: MemberPosition) => void>();
   private readonly groupListeners = new Set<(group: GroupHike) => void>();
   private readonly leftListeners = new Set<(memberId: string) => void>();
+  private readonly disconnectedListeners = new Set<(memberId: string) => void>();
+  private readonly reconnectedListeners = new Set<() => void>();
   private sequence = 0;
 
   constructor(options: NearbyTransportOptions) {
     this.link = options.link;
     this.serviceId = options.serviceId ?? NEARBY_SERVICE_ID;
     this.helloTimeoutMs = options.helloTimeoutMs ?? HELLO_TIMEOUT_MS;
+    this.reconnectDelaysMs = options.reconnectDelaysMs ?? RECONNECT_DELAYS_MS;
     this.random = options.random ?? Math.random;
     this.log = options.log ?? ((line) => console.log(`[nearby] ${line}`));
     this.group = soloHike(options.self);
@@ -142,7 +152,7 @@ export class NearbyTransport implements AlertTransport {
     };
   }
 
-  /** Calls cb when another member leaves, so their dot can be removed. */
+  /** Calls cb when another member leaves intentionally, so their dot can be removed. */
   onMemberLeft(cb: (memberId: string) => void): Unsubscribe {
     this.leftListeners.add(cb);
     return () => {
@@ -150,16 +160,40 @@ export class NearbyTransport implements AlertTransport {
     };
   }
 
+  /** Calls cb when a member's radio link drops (keep their dot & active Alert, marked out of range). */
+  onMemberDisconnected(cb: (memberId: string) => void): Unsubscribe {
+    this.disconnectedListeners.add(cb);
+    return () => {
+      this.disconnectedListeners.delete(cb);
+    };
+  }
+
+  /** Calls cb when a member reconnects to the leader after losing range. */
+  onReconnected(cb: () => void): Unsubscribe {
+    this.reconnectedListeners.add(cb);
+    return () => {
+      this.reconnectedListeners.delete(cb);
+    };
+  }
+
   /**
    * Starts a Group Hike with this phone as its leader and advertises it. Resolves to the text
-   * for the QR code. Rejects (and stays a Solo Hike) if Nearby cannot advertise, for example
-   * when a permission is missing.
+   * for the QR code (v2 when destinationId and trailId are supplied, else v1). Rejects (and
+   * stays a Solo Hike) if Nearby cannot advertise, for example when a permission is missing.
    */
-  async lead(hikeId: string = newGroupId('gh', this.random)): Promise<string> {
+  async lead(
+    hikeId: string = newGroupId('gh', this.random),
+    route?: { destinationId: string; trailId: string },
+  ): Promise<string> {
     this.assertFresh();
     this.secret = newJoinSecret(this.random);
     this.leaderEndpointName = this.ownEndpointName;
-    const qr = encodeJoinCode({ hikeId, secret: this.secret, leaderEndpointName: this.ownEndpointName });
+    const qr = encodeJoinCode({
+      hikeId,
+      secret: this.secret,
+      leaderEndpointName: this.ownEndpointName,
+      ...(route ? { destinationId: route.destinationId, trailId: route.trailId } : {}),
+    });
     this.listen();
     this.setGroup(startLeading(this.group.self, hikeId));
     try {
@@ -265,13 +299,14 @@ export class NearbyTransport implements AlertTransport {
   }
 
   private endpointFound(endpointId: string, endpointName: string) {
-    if (this.group.status !== 'joining' || this.requestedLeader) return;
+    if ((this.group.status !== 'joining' && this.group.status !== 'reconnecting') || this.requestedLeader) return;
     if (endpointName !== this.leaderEndpointName) return;
     this.requestedLeader = endpointId;
     this.log(`found the leader ${endpointName}, connecting`);
     this.link.requestConnection(this.ownEndpointName, endpointId).catch((error) => {
       this.log(`request to the leader failed: ${String(error)}`);
       if (this.requestedLeader === endpointId) this.requestedLeader = null;
+      if (this.group.status === 'reconnecting') this.scheduleReconnect();
     });
   }
 
@@ -280,7 +315,9 @@ export class NearbyTransport implements AlertTransport {
     // The leader takes any joiner in for its hello; a member only connects to its leader.
     const accept =
       (g.role === 'leader' && g.status === 'leading' && incoming) ||
-      (g.role === 'member' && g.status === 'joining' && endpointId === this.requestedLeader);
+      (g.role === 'member' &&
+        (g.status === 'joining' || g.status === 'reconnecting') &&
+        endpointId === this.requestedLeader);
     const step = accept ? this.link.acceptConnection(endpointId) : this.link.rejectConnection(endpointId);
     step.catch((error) => this.log(`${accept ? 'accept' : 'reject'} ${endpointId} failed: ${String(error)}`));
   }
@@ -303,8 +340,10 @@ export class NearbyTransport implements AlertTransport {
     if (status !== 'connected') {
       this.log(`the leader's connection ${status}; still looking`);
       this.requestedLeader = null;
+      if (g.status === 'reconnecting') this.scheduleReconnect();
       return;
     }
+    this.clearReconnectTimer();
     this.leaderEndpointId = endpointId;
     this.link.stopDiscovery();
     void this.sendTo([endpointId], {
@@ -321,13 +360,40 @@ export class NearbyTransport implements AlertTransport {
     if (g.role === 'leader') {
       const memberId = this.endpoints.get(endpointId);
       this.forget(endpointId);
-      if (memberId) this.memberGone(memberId);
+      if (memberId) {
+        // Radio disconnect: keep the member in the roster and keep any active Alert!
+        // Mark them out of range locally and tell the other phones.
+        this.log(`member ${memberId} disconnected (out of range)`);
+        this.emitDisconnected(memberId);
+        void this.sendTo(this.targets(), {
+          v: 1,
+          kind: 'disconnected',
+          hikeId: g.hikeId as string,
+          memberId,
+        });
+      }
       return;
     }
     if (g.role === 'member' && endpointId === this.leaderEndpointId) {
-      this.log('lost the leader; the group has ended');
-      this.finish('leader-lost');
-      this.link.stopAll();
+      this.leaderEndpointId = null;
+      this.requestedLeader = null;
+      if (g.status === 'joining') {
+        // Dropped before ever admitted (e.g. wrong join secret): dissolve immediately.
+        this.log('leader disconnected before admission; join failed');
+        this.finish('leader-lost');
+        this.link.stopAll();
+        return;
+      }
+      if (g.status === 'joined') {
+        // Already part of the group: keep everyone's last-seen dots and active Alerts,
+        // and search for the leader again with growing pauses.
+        this.log('lost the leader; keeping last-seen dots and reconnecting');
+        const others = Object.keys(g.members).filter((id) => id !== g.self.id);
+        this.setGroup(markReconnecting(g));
+        others.forEach((id) => this.emitDisconnected(id));
+        this.reconnectAttempt = 0;
+        this.scheduleReconnect();
+      }
     }
   }
 
@@ -360,9 +426,15 @@ export class NearbyTransport implements AlertTransport {
         });
         return;
       }
-      // The same member on a new connection replaces the old one.
+      // The same member on a new connection replaces the old one. Tell the superseded
+      // endpoint to end first so an old ghost session does not try to reconnect and fight
+      // the replacement.
       for (const [other, id] of this.endpoints) {
-        if (id === message.member.id && other !== endpointId) this.drop(other, 'replaced by a reconnect', false);
+        if (id === message.member.id && other !== endpointId) {
+          void this.sendTo([other], { v: 1, kind: 'end', hikeId: message.hikeId }).finally(() => {
+            this.drop(other, 'replaced by a reconnect', false);
+          });
+        }
       }
       this.endpoints.set(endpointId, message.member.id);
       this.clearHelloTimer(endpointId);
@@ -396,9 +468,16 @@ export class NearbyTransport implements AlertTransport {
   private memberReceives(message: GroupMessage) {
     switch (message.kind) {
       case 'roster': {
+        const wasReconnecting = this.group.status === 'reconnecting';
         const before = this.group.members;
         this.setGroup(applyRoster(this.group, message.leaderId, message.members));
         for (const id of Object.keys(before)) if (!this.group.members[id]) this.emitLeft(id);
+        if (wasReconnecting && this.group.status === 'joined') {
+          this.clearReconnectTimer();
+          this.reconnectAttempt = 0;
+          this.log('reconnected to the leader');
+          this.reconnectedListeners.forEach((cb) => cb());
+        }
         return;
       }
       case 'position':
@@ -406,6 +485,9 @@ export class NearbyTransport implements AlertTransport {
         return;
       case 'alert':
         if (this.group.status === 'joined') this.deliverAlert(message.alert);
+        return;
+      case 'disconnected':
+        if (this.group.status === 'joined') this.emitDisconnected(message.memberId);
         return;
       case 'leave': {
         const next = removeGroupMember(this.group, message.memberId);
@@ -432,6 +514,32 @@ export class NearbyTransport implements AlertTransport {
 
   // --- helpers ---
 
+  private scheduleReconnect() {
+    if (this.group.status !== 'reconnecting') return;
+    this.clearReconnectTimer();
+    const index = Math.min(this.reconnectAttempt, Math.max(0, this.reconnectDelaysMs.length - 1));
+    const delayMs = this.reconnectDelaysMs[index] ?? 5_000;
+    this.reconnectAttempt++;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.group.status !== 'reconnecting') return;
+      this.link.stopDiscovery();
+      this.requestedLeader = null;
+      this.link.startDiscovery(this.serviceId).catch((error) => {
+        this.log(`reconnect discovery failed: ${String(error)}`);
+        this.scheduleReconnect();
+      });
+    }, delayMs);
+    (this.reconnectTimer as { unref?: () => void }).unref?.();
+  }
+
+  private clearReconnectTimer() {
+    if (this.reconnectTimer !== null) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
+
   private deliverAlert(alert: Alert) {
     if (alert.memberId === this.group.self.id) return;
     this.alertListeners.forEach((cb) => cb(alert));
@@ -445,6 +553,11 @@ export class NearbyTransport implements AlertTransport {
   private emitLeft(memberId: string) {
     if (memberId === this.group.self.id) return;
     this.leftListeners.forEach((cb) => cb(memberId));
+  }
+
+  private emitDisconnected(memberId: string) {
+    if (memberId === this.group.self.id) return;
+    this.disconnectedListeners.forEach((cb) => cb(memberId));
   }
 
   /** Leader: a member is gone. Tell the others and update the roster. */
@@ -527,6 +640,7 @@ export class NearbyTransport implements AlertTransport {
   }
 
   private stopListening() {
+    this.clearReconnectTimer();
     this.subscriptions.forEach((s) => s.remove());
     this.subscriptions = [];
     this.helloTimers.forEach((timer) => clearTimeout(timer));

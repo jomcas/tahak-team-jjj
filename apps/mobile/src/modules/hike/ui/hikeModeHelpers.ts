@@ -114,3 +114,56 @@ export function buildElevationProfile(
 
   return { points, minM, maxM };
 }
+
+export type PreHikeMode = 'solo' | 'group';
+
+export type PreHikeFieldPlan = {
+  showGroupEntry: boolean;
+  showAirplaneNotice: boolean;
+  showNameInput: boolean;
+  showSavedNameRow: boolean;
+  showGroupGives: boolean;
+  showSoloStart: boolean;
+};
+
+/**
+ * Pure decision table for what fields TrailPickerCard shows for Solo vs. Group mode,
+ * keeping Solo calm and showing only what the chosen mode needs.
+ */
+export function preHikeFieldPlan(input: {
+  mode: PreHikeMode;
+  memberName: string;
+  editingName: boolean;
+  airplane: boolean;
+  destinationLocked: boolean;
+}): PreHikeFieldPlan {
+  if (input.mode === 'solo') {
+    return {
+      showGroupEntry: false,
+      showAirplaneNotice: false,
+      showNameInput: false,
+      showSavedNameRow: false,
+      showGroupGives: false,
+      showSoloStart: true,
+    };
+  }
+  const hasName = input.memberName.trim().length > 0;
+  const showNameInput = !hasName || input.editingName;
+  const showAirplaneNotice = !input.destinationLocked && input.airplane;
+  return {
+    showGroupEntry: true,
+    showAirplaneNotice,
+    showNameInput,
+    showSavedNameRow: hasName && !input.editingName && !showAirplaneNotice,
+    showGroupGives: hasName && !input.editingName && !showAirplaneNotice,
+    showSoloStart: false,
+  };
+}
+
+/** Two or three Trails sit side by side; one stays compact; four or more use a vertical list. */
+export function trailSelectorLayout(trailCount: number): 'none' | 'single' | 'segmented' | 'list' {
+  if (trailCount <= 0) return 'none';
+  if (trailCount === 1) return 'single';
+  if (trailCount <= 3) return 'segmented';
+  return 'list';
+}

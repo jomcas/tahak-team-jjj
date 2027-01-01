@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-nat
 
 import { usePreferences, useStrings, useTheme } from '../../../settings/preferences';
 import { SettingsSheet } from '../../../shell/SettingsSheet';
+import { fill } from '../format';
 import { useProgressNotifications } from '../progress/progressAlerts';
 import { textStyles } from '../../../theme/typography';
 import { ForecastChip } from '../../forecast';
@@ -22,6 +23,7 @@ export function MoreSheet({
   shortcuts,
   onShortcut,
   descent,
+  leaderUnlinkCount = 0,
   onGlance,
   onMinimize,
   onEnd,
@@ -31,6 +33,8 @@ export function MoreSheet({
   onShortcut: (id: string) => void;
   /** The way down, when another Trail shares the top: what's chosen, and how to change it. */
   descent?: { label: string; onPress: () => void } | null;
+  /** When this phone leads an active Group Hike, how many other phones will unlink on End. */
+  leaderUnlinkCount?: number;
   onGlance: () => void;
   onMinimize: () => void;
   onEnd: () => void;
@@ -72,9 +76,6 @@ export function MoreSheet({
                 >
                   {tool.label}
                 </Text>
-                {tool.badge ? (
-                  <View style={[styles.badgeDot, { backgroundColor: colors.trail, borderColor: colors.surface }]} />
-                ) : null}
               </Pressable>
             ))}
           </View>
@@ -192,6 +193,16 @@ export function MoreSheet({
       </ScrollView>
 
       <View style={[styles.footer, { borderTopColor: colors.line, backgroundColor: colors.surface }]}>
+        {leaderUnlinkCount > 0 ? (
+          <View style={[styles.leaderWarning, { backgroundColor: colors.butter }]}>
+            <MaterialCommunityIcons name="link-variant-off" size={18} color={colors.onButter} />
+            <Text style={[textStyles.label, styles.grow, { color: colors.onButter }]}>
+              {leaderUnlinkCount === 1
+                ? s.endLeaderWarningOne
+                : fill(s.endLeaderWarning, { count: String(leaderUnlinkCount) })}
+            </Text>
+          </View>
+        ) : null}
         <SlideToConfirm label={s.slideToEnd} accessibilityLabel={s.endHike} onConfirm={onEnd} />
       </View>
 
@@ -252,6 +263,15 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
+    gap: 10,
+  },
+  leaderWarning: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
   },
   tiles: {
     flexDirection: 'row',
@@ -266,14 +286,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-  },
-  badgeDot: {
-    position: 'absolute',
-    top: 8,
-    right: 10,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    borderWidth: 2,
   },
 });

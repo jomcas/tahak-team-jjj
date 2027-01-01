@@ -5,7 +5,17 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { alertsStore, SELF_ID, sendAlert, simulatedPeerTransport } from '../src/modules/alerts/alertsStore.ts';
-import { applyAlert, initials, memberDot, memberStatus, type Member } from '../src/modules/alerts/memberState.ts';
+import {
+  applyAlert,
+  formatLastSeenAge,
+  initials,
+  markOutOfRange,
+  memberDot,
+  memberStatus,
+  priorityAlert,
+  type Member,
+} from '../src/modules/alerts/memberState.ts';
+import alertStrings from '../src/modules/alerts/strings.ts';
 import {
   MEMBER_SCRIPT,
   startIncident,
@@ -96,6 +106,48 @@ describe('the member Alert state machine', () => {
     assert.equal(member.name, 'Ana');
     assert.equal(member.simulated, true);
     assert.deepEqual(member.position, { latitude: 14.05, longitude: 120.8 });
+    assert.equal(member.outOfRange, false);
+    assert.ok(typeof member.lastSeenAt === 'number');
+  });
+
+  test('markOutOfRange preserves active Flare and Deviation Alerts and priorityAlert ranks Flares first', () => {
+    const devOlder = applyAlert(undefined, alert('deviation', { memberId: 'carlo', memberName: 'Carlo', time: T0, offTrailM: 60 }), T0);
+    const devNewer = applyAlert(undefined, alert('deviation', { memberId: 'dina', memberName: 'Dina', time: T0 + 5000, offTrailM: 50 }), T0 + 5000);
+    const flareAway = markOutOfRange(
+      applyAlert(undefined, alert('flare', { memberId: 'ana', memberName: 'Ana', time: T0 - 1000 }), T0 - 1000),
+    );
+    assert.equal(flareAway.outOfRange, true);
+    assert.equal(memberStatus(flareAway), 'flare');
+
+    const picked = priorityAlert([devOlder, devNewer, flareAway]);
+    assert.ok(picked);
+    assert.equal(picked.primary.id, 'ana');
+    assert.equal(picked.moreCount, 2);
+
+    const devPicked = priorityAlert([devOlder, devNewer]);
+    assert.ok(devPicked);
+    assert.equal(devPicked.primary.id, 'dina');
+    assert.equal(devPicked.moreCount, 1);
+
+    // Empty or all-ok returns null; newest Flare wins among multiple Flares; name breaks timestamp ties.
+    assert.equal(priorityAlert([]), null);
+    const flareNewer = applyAlert(undefined, alert('flare', { memberId: 'ben', memberName: 'Ben', time: T0 + 2000 }), T0 + 2000);
+    const flareTieA = applyAlert(undefined, alert('flare', { memberId: 'ana', memberName: 'Ana', time: T0 + 2000 }), T0 + 2000);
+    const flarePicked = priorityAlert([devNewer, flareNewer, flareTieA]);
+    assert.ok(flarePicked);
+    assert.equal(flarePicked.primary.id, 'ana');
+    assert.equal(flarePicked.moreCount, 2);
+  });
+
+  test('formatLastSeenAge covers null, clock skew, sub-minute, minutes, hours, and Filipino', () => {
+    assert.equal(formatLastSeenAge(null, T0, alertStrings.en), '<1 min');
+    assert.equal(formatLastSeenAge(T0 + 5_000, T0, alertStrings.en), '<1 min');
+    assert.equal(formatLastSeenAge(T0 - 59_000, T0, alertStrings.en), '<1 min');
+    assert.equal(formatLastSeenAge(T0 - 60_000, T0, alertStrings.en), '1 min');
+    assert.equal(formatLastSeenAge(T0 - 59 * 60_000, T0, alertStrings.en), '59 min');
+    assert.equal(formatLastSeenAge(T0 - 60 * 60_000, T0, alertStrings.en), '1 h');
+    assert.equal(formatLastSeenAge(T0 - 135 * 60_000, T0, alertStrings.en), '2 h');
+    assert.equal(formatLastSeenAge(T0 - 135 * 60_000, T0, alertStrings.fil), '2 o');
   });
 });
 

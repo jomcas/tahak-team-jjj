@@ -121,11 +121,17 @@ function fakeTimers() {
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-function downloader(fake: ReturnType<typeof fakeFs>, timers = fakeTimers(), log: string[] = []): ModelDownloader {
+function downloader(
+  fake: ReturnType<typeof fakeFs>,
+  timers = fakeTimers(),
+  log: string[] = [],
+  canRetry?: () => boolean,
+): ModelDownloader {
   return createModelDownloader({
     fs: fake.fs,
     manifest: SMALL,
     log: (line) => log.push(line),
+    canRetry,
     setTimer: timers.setTimer,
     clearTimer: timers.clearTimer,
     retryDelayMs: 1000,
@@ -206,6 +212,64 @@ describe('model downloader', () => {
     assert.deepEqual(fake.calls.at(-1), { url: 'https://x/a', path: `${A}.part`, from: 700 });
     assert.equal(d.getState().status, 'downloading');
     assert.ok(log.includes('resume a.gguf from byte 700 of 1000'));
+  });
+
+  test('offline: no automatic retry, then it resumes from the same byte when the internet is back', async () => {
+    const fake = fakeFs();
+    const timers = fakeTimers();
+    const phone = { online: false };
+    const d = downloader(fake, timers, [], () => phone.online);
+    d.start();
+    fake.send(700);
+    fake.drop();
+    await flush();
+    assert.equal(timers.count, 0, 'nothing is scheduled while offline');
+    assert.equal(d.getState().status, 'error');
+    phone.online = true;
+    d.retry();
+    assert.deepEqual(fake.calls.at(-1), { url: 'https://x/a', path: `${A}.part`, from: 700 });
+    assert.equal(d.getState().status, 'downloading');
+  });
+
+  test('going offline during the wait leaves the retry to the reconnect', async () => {
+    const fake = fakeFs();
+    const timers = fakeTimers();
+    const phone = { online: true };
+    const d = downloader(fake, timers, [], () => phone.online);
+    d.start();
+    fake.drop();
+    await flush();
+    phone.online = false;
+    timers.fire();
+    assert.equal(fake.calls.length, 1);
+    assert.equal(d.getState().status, 'error');
+    phone.online = true;
+    d.retry();
+    assert.equal(fake.calls.length, 2);
+  });
+
+  test('a reconnect does not restart a download the hiker paused, or one that never started', async () => {
+    const fake = fakeFs();
+    const d = downloader(fake);
+    d.retry();
+    assert.equal(fake.calls.length, 0);
+    d.start();
+    fake.drop();
+    await flush();
+    d.pause();
+    d.retry();
+    assert.equal(fake.calls.length, 1);
+    assert.equal(d.getState().status, 'paused');
+  });
+
+  test('a reconnect does not retry a failure that internet cannot fix', () => {
+    const fake = fakeFs({ [A]: 900 });
+    const d = downloader(fake);
+    d.start();
+    const state = d.getState();
+    assert.ok(state.status === 'error' && !state.retryable);
+    d.retry();
+    assert.equal(fake.calls.length, 0);
   });
 
   test('pausing while in error stops the automatic retry', async () => {

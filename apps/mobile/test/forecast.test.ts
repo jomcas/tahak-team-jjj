@@ -304,6 +304,8 @@ describe('store', () => {
     let failuresLeft = options.failFirst ?? 0;
     const state = {
       online: options.online ?? true,
+      /** What the connectivity store says; it can lag behind `online`. */
+      knownOffline: false,
       now: new Date('2026-10-10T01:00:00Z'),
       downloaded: [{ id: 'batulao', latitude: 14.0397, longitude: 120.8027 }],
     };
@@ -332,6 +334,7 @@ describe('store', () => {
       },
       lastKnownLocation: async () => options.here ?? null,
       now: () => state.now,
+      isOffline: () => state.knownOffline,
       retryDelaysMs: options.retryDelaysMs ?? [],
       sleep: async (ms) => {
         slept.push(ms);
@@ -462,6 +465,44 @@ describe('store', () => {
     const entry = t.store.getEntry(key);
     assert.equal(entry.status, 'idle');
     assert.notEqual(entry.forecast?.fetchedAt, before);
+  });
+
+  test('while known offline nothing is tried; a return online refreshes at once', async () => {
+    const { store, fetched, state, advance } = setup({ online: false });
+    await store.refreshDue();
+    assert.equal(fetched.length, 1);
+    state.knownOffline = true;
+    for (let i = 0; i < 10; i++) {
+      advance(REFRESH.retryEveryMs);
+      await store.refreshDue();
+    }
+    assert.equal(fetched.length, 1, 'no periodic tries while offline');
+
+    // One second after a failed try: the usual 30 s wait doesn't apply to a reconnect.
+    await store.refreshDue({ force: true });
+    assert.equal(fetched.length, 2);
+    advance(1_000);
+    state.online = true;
+    state.knownOffline = false;
+    await store.refreshDue();
+    assert.equal(fetched.length, 2);
+    await store.refreshDue({ reconnected: true });
+    assert.equal(fetched.length, 3);
+    assert.ok(store.getEntry(destinationKey('batulao')).forecast);
+
+    // A fresh Forecast is left alone when the connection comes and goes.
+    await store.refreshDue({ reconnected: true });
+    assert.equal(fetched.length, 3);
+  });
+
+  test('going offline during the quick retries stops them', async () => {
+    const { store, fetched, slept, state } = setup({ online: false, retryDelaysMs: [10, 20] });
+    const refresh = store.refreshKey(destinationKey('batulao'));
+    state.knownOffline = true;
+    await refresh;
+    assert.equal(fetched.length, 1);
+    assert.deepEqual(slept, []);
+    assert.equal(store.getEntry(destinationKey('batulao')).status, 'failed');
   });
 
   test('a hiker’s tap refreshes at once; a failure keeps the saved Forecast', async () => {

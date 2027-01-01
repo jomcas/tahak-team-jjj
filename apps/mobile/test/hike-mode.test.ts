@@ -10,6 +10,8 @@ import {
   buildWaypointTimeline,
   formatCompactEta,
   formatElapsed,
+  preHikeFieldPlan,
+  trailSelectorLayout,
 } from '../src/modules/hike/ui/hikeModeHelpers.ts';
 import { findSummitWaypoint, hasReachedSummit } from '../src/modules/hike/trail/milestones.ts';
 import {
@@ -181,6 +183,64 @@ describe('hikeModeHelpers', () => {
         ['c', 1, 1],
       ],
     );
+  });
+
+  test('preHikeFieldPlan shows only fields relevant to Solo vs Group and airplane/name states', () => {
+    assert.deepEqual(
+      preHikeFieldPlan({ mode: 'solo', memberName: '', editingName: false, airplane: true, destinationLocked: false }),
+      {
+        showGroupEntry: false,
+        showAirplaneNotice: false,
+        showNameInput: false,
+        showSavedNameRow: false,
+        showGroupGives: false,
+        showSoloStart: true,
+      },
+    );
+
+    assert.deepEqual(
+      preHikeFieldPlan({ mode: 'group', memberName: 'Ben', editingName: false, airplane: false, destinationLocked: false }),
+      {
+        showGroupEntry: true,
+        showAirplaneNotice: false,
+        showNameInput: false,
+        showSavedNameRow: true,
+        showGroupGives: true,
+        showSoloStart: false,
+      },
+    );
+
+    assert.deepEqual(
+      preHikeFieldPlan({ mode: 'group', memberName: '  ', editingName: false, airplane: false, destinationLocked: false }),
+      {
+        showGroupEntry: true,
+        showAirplaneNotice: false,
+        showNameInput: true,
+        showSavedNameRow: false,
+        showGroupGives: false,
+        showSoloStart: false,
+      },
+    );
+
+    assert.deepEqual(
+      preHikeFieldPlan({ mode: 'group', memberName: 'Ben', editingName: false, airplane: true, destinationLocked: false }),
+      {
+        showGroupEntry: true,
+        showAirplaneNotice: true,
+        showNameInput: false,
+        showSavedNameRow: false,
+        showGroupGives: false,
+        showSoloStart: false,
+      },
+    );
+  });
+
+  test('trailSelectorLayout picks segmented cards for 2-3 Trails and list for 4+', () => {
+    assert.equal(trailSelectorLayout(0), 'none');
+    assert.equal(trailSelectorLayout(1), 'single');
+    assert.equal(trailSelectorLayout(2), 'segmented');
+    assert.equal(trailSelectorLayout(3), 'segmented');
+    assert.equal(trailSelectorLayout(4), 'list');
   });
 });
 

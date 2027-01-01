@@ -38,6 +38,8 @@ export type MountainEntry = {
   difficultyOf9: number | null;
   /** Pre-normalized search haystack (lowercase, diacritic-stripped). */
   searchText: string;
+  /** Pre-normalized mountain name for O(1) prefix ranking during search sorting. */
+  normalizedName: string;
 };
 
 const LEVEL_RANK: Record<MountainLevel, number> = {
@@ -130,6 +132,7 @@ export function buildMountainEntries(
       tripDays: parseDaysBucket(mountain.published),
       difficultyOf9: primaryDifficulty(mountain.published),
       searchText: buildSearchText(mountain, destination),
+      normalizedName: normalizeQuery(mountain.name),
     });
   }
 
@@ -145,6 +148,7 @@ export function buildMountainEntries(
       tripDays: null,
       difficultyOf9: null,
       searchText: buildSearchText(mountain, dest),
+      normalizedName: normalizeQuery(mountain.name),
     });
   }
 
@@ -183,7 +187,7 @@ function matchesFilters(entry: MountainEntry, filters: ExploreFilters): boolean 
 /**
  * Filters and sorts Explore entries.
  * - Default browse (empty query): hides `listed` (name-only) peaks so hikers browse the
- *   actionable Trail + Facts mountains (179 once published), with downloaded packs first.
+ *   actionable Trail + Facts mountains unless includeListed is set, with downloaded packs first.
  * - Active search (non-empty query): searches all 2,882 mountains including `listed` peaks
  *   and `altNames`, ranking name prefix matches ahead of substring matches.
  */
@@ -191,12 +195,13 @@ export function filterMountainEntries(
   entries: readonly MountainEntry[],
   query: string,
   filters: ExploreFilters,
+  includeListed = false,
 ): MountainEntry[] {
   const q = normalizeQuery(query);
   const terms = q ? q.split(' ') : [];
 
   const matched = entries.filter((entry) => {
-    if (!q && entry.mountain.level === 'listed') return false;
+    if (!includeListed && !q && entry.mountain.level === 'listed') return false;
     if (!matchesFilters(entry, filters)) return false;
     if (terms.length > 0 && !terms.every((t) => entry.searchText.includes(t))) return false;
     return true;
@@ -206,10 +211,10 @@ export function filterMountainEntries(
     // Downloaded packs always come first so offline hikers find them immediately.
     if (a.downloaded !== b.downloaded) return a.downloaded ? -1 : 1;
 
-    // When searching, prioritize direct name/altName prefix matches.
+    // When searching, prioritize direct name prefix matches using pre-normalized names.
     if (q) {
-      const aPrefix = normalizeQuery(a.mountain.name).startsWith(q) ? 0 : 1;
-      const bPrefix = normalizeQuery(b.mountain.name).startsWith(q) ? 0 : 1;
+      const aPrefix = a.normalizedName.startsWith(q) ? 0 : 1;
+      const bPrefix = b.normalizedName.startsWith(q) ? 0 : 1;
       if (aPrefix !== bPrefix) return aPrefix - bPrefix;
     }
 
@@ -281,6 +286,59 @@ export function ledgerSections(entries: readonly MountainEntry[], showFacts: boo
   if (showFacts && facts.length) sections.push({ key: 'facts', items: facts });
   if (listed.length) sections.push({ key: 'listed', items: listed });
   return { sections, factsCount: facts.length };
+}
+
+export function galleryColumns(width: number, fontScale = 1): 1 | 2 | 3 | 4 {
+  if (width < 360 || fontScale >= 1.3) return 1;
+  if (width < 600) return 2;
+  if (width < 840) return 3;
+  return 4;
+}
+
+export function pickSpotlightEntry(
+  entries: readonly MountainEntry[],
+  preferredDestinationIds: readonly string[],
+): MountainEntry | null {
+  const candidates = entries.filter((e) => {
+    const m = e.mountain;
+    if (m.level !== 'trail' || m.status === 'closed' || !m.destinationId) return false;
+    const trails = m.trails ?? [];
+    if (trails.some((t) => t.difficultyOf9 != null)) {
+      return trails.some((t) => t.difficultyOf9 != null && t.difficultyOf9 <= 3);
+    }
+    return e.difficultyOf9 != null && e.difficultyOf9 <= 3;
+  });
+  for (const destId of preferredDestinationIds) {
+    const hit = candidates.find((e) => e.mountain.destinationId === destId);
+    if (hit) return hit;
+  }
+  return candidates[0] ?? null;
+}
+
+export function gallerySections(
+  entries: readonly MountainEntry[],
+  excludeIds: ReadonlySet<string>,
+) {
+  const groups = new Map<string, MountainEntry[]>();
+  const facts: MountainEntry[] = [];
+  const listed: MountainEntry[] = [];
+  for (const entry of entries) {
+    const m = entry.mountain;
+    if (m.level === 'listed') {
+      listed.push(entry);
+    } else if (m.level === 'facts') {
+      facts.push(entry);
+    } else if (!excludeIds.has(m.id)) {
+      const key = m.region ?? '';
+      const group = groups.get(key) ?? [];
+      group.push(entry);
+      groups.set(key, group);
+    }
+  }
+  const regions = [...groups]
+    .map(([key, items]) => ({ key, items }))
+    .sort((a, b) => b.items.length - a.items.length || a.key.localeCompare(b.key));
+  return { regions, facts, listed };
 }
 
 // docs/research/turn-back-pace.md specifies a same-Trail fallback for older packs.

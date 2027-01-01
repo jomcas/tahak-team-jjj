@@ -3,7 +3,7 @@
 
 import { useSyncExternalStore } from 'react';
 
-import { applyAlert, applyPosition, type Member } from './memberState.ts';
+import { applyAlert, applyPosition, markOutOfRange, type Member } from './memberState.ts';
 import { createLoopbackPair, GroupTransport, type AlertTransport, type LoopbackTransport } from './transport.ts';
 import type { Alert, AlertPosition, AlertType } from './types.ts';
 
@@ -119,7 +119,14 @@ export function sendPosition(position: AlertPosition, time: number = Date.now())
   transport.sendPosition({ memberId: SELF_ID, memberName: SELF_NAME, position, time });
 }
 
-/** Forgets a member (they left the Group Hike, or the simulated member was removed). */
+/** Marks a member out of range without deleting their dot or active Alert. */
+export function markMemberOutOfRange(memberId: string) {
+  const existing = state.members[memberId];
+  if (!existing || existing.outOfRange) return;
+  setState({ ...state, members: { ...state.members, [memberId]: markOutOfRange(existing) } });
+}
+
+/** Forgets a member (they left the Group Hike intentionally, or the simulated member was removed). */
 export function removeMember(memberId: string) {
   if (!state.members[memberId]) return;
   const members = { ...state.members };

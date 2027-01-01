@@ -1,13 +1,25 @@
 import { useIsFocused } from '@react-navigation/native';
 import { hikeFrameStore, restoreHike } from '../../shell/hikeFrame';
+import offlineStrings from '../../i18n/offline.strings';
+import { useConnectivity } from '../../shell/connectivity';
 import { focusTab } from '../../shell/navigation';
+import { NeedsInternetCard } from '../../shell/offline';
+import { useAttempt } from '../../shell/offline/useAttempt';
 import { useLocalSnapshot } from '../../settings/useLocalSnapshot';
 import { starsStore } from '../stars';
 import { requestMap, runningCheckpointStore } from '../hike';
 import { manualRequest } from '../profile';
 import { Ridge, Topography, StarPill } from './TrailArt';
-import { useCallback, useEffect, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { hasReliefArt, ReliefFrame } from './ReliefArt';
+import {
+  prefetchMountainGallery,
+  resolveGalleryPhotos,
+  useMountainPhotos,
+  type ResolvedPhoto,
+} from './mountainPhotos';
+import { useEffect, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TahakIcon } from '../../theme/TahakIcon';
 import type { Language } from '../../i18n/types';
@@ -29,12 +41,13 @@ import {
   type Waypoint,
   type WaypointType,
 } from '../destination-pack';
+import { column } from '../first-launch/TourUI';
 import { ForecastCard } from '../forecast';
 import { fill, formatBytes, formatDate, formatKm } from './format';
 import { descentEstimate, parseDaysBucket, mountainPlaceLabel, type MountainEntry } from './mountainQuery';
 import { waypointGroups } from './rows';
 import strings from './strings';
-import { WorksOfflineIcon } from './WorksOfflineIcon';
+import { WorksOfflineBadge } from './WorksOfflineBadge';
 
 type Strings = Record<keyof (typeof strings)['en'], string>;
 type IconName = ComponentProps<typeof TahakIcon>['name'];
@@ -58,19 +71,28 @@ function Section({ title, colors, children }: { title: string; colors: Palette; 
   );
 }
 
-function DownloadPanel({
+export function DownloadPanel({
   destination,
   pack,
   onDownloaded,
   s,
   colors,
+  docked = false,
+  onShowSaved,
 }: {
   destination: Destination;
   pack: DestinationPack | null;
   onDownloaded: (pack: DestinationPack) => void;
   s: Strings;
   colors: Palette;
+  /** In the bottom bar of the Destination screen. */
+  docked?: boolean;
+  /** Offered while there is no internet, when other maps are saved. */
+  onShowSaved?: () => void;
 }) {
+  const off = useStrings(offlineStrings);
+  const { offline } = useConnectivity();
+  const [attempt, setAttempt] = useAttempt(offline);
   const state = useSyncExternalStore(subscribe, () => getDownloadState(destination.id));
   const needsDownload = !pack || destination.packVersion > pack.destination.packVersion;
   const size = formatBytes(destination.mapBytes);
@@ -78,6 +100,25 @@ function DownloadPanel({
   const start = () => {
     downloadPack(destination).then(onDownloaded, () => undefined /* shown from the state */);
   };
+
+  const trying = attempt !== null && state.status === 'downloading' && state.progress.bytesDone <= attempt;
+  if (offline && !pack && (state.status !== 'downloading' || trying)) {
+    const failed = state.status === 'error';
+    return (
+      <NeedsInternetCard
+        docked={docked}
+        title={fill(off.mapNeeds, { size })}
+        detail={failed && attempt === null ? off.mapRestarts : docked ? off.mapStillReads : undefined}
+        action={onShowSaved ? { label: off.seeSavedMaps, onPress: onShowSaved } : undefined}
+        trying={trying}
+        tried={failed && attempt !== null}
+        onTry={() => {
+          setAttempt(0);
+          start();
+        }}
+      />
+    );
+  }
 
   if (state.status === 'downloading') {
     const percent = progressPercent(state.progress);
@@ -103,7 +144,7 @@ function DownloadPanel({
 
   return (
     <View style={styles.panel}>
-      {state.status === 'error' ? (
+      {state.status === 'error' && !offline ? (
         <Text style={[textStyles.body, { color: colors.ink }]}>{fill(s.downloadFailed, { error: state.error })}</Text>
       ) : pack ? (
         <Text style={[textStyles.body, { color: colors.muted }]}>
@@ -112,14 +153,20 @@ function DownloadPanel({
       ) : (
         <Text style={[textStyles.body, { color: colors.muted }]}>{s.notDownloaded}</Text>
       )}
-      {needsDownload ? (
+      {needsDownload && offline ? (
+        <Text style={[textStyles.label, { color: colors.muted }]}>{off.updatesWhenOnline}</Text>
+      ) : needsDownload ? (
         <Pressable
           accessibilityRole="button"
           onPress={start}
-          style={({ pressed }) => [styles.button, { backgroundColor: colors.primary, opacity: pressed ? 0.8 : 1 }]}
+          style={({ pressed }) => [
+            styles.button,
+            // The saved pack already works, so an update never competes with starting the hike.
+            { backgroundColor: pack ? colors.tint : colors.primary, opacity: pressed ? 0.8 : 1 },
+          ]}
         >
-          <TahakIcon name="download" size={20} color={colors.onPrimary} />
-          <Text style={[textStyles.bodyStrong, { color: colors.onPrimary }]}>
+          <TahakIcon name="download" size={20} color={pack ? colors.onTint : colors.onPrimary} />
+          <Text style={[textStyles.bodyStrong, styles.buttonText, { color: pack ? colors.onTint : colors.onPrimary }]}>
             {state.status === 'error' ? s.retry : fill(pack ? s.update : s.download, { size })}
           </Text>
         </Pressable>
@@ -316,26 +363,46 @@ function PublishedFactsSection({
 }
 
 /** One Mountain / Destination: access status, download (if trail), published facts, and offline pack contents. */
-export function DestinationScreen({ entry, onBack }: { entry: MountainEntry; onBack: () => void }) {
+export function DestinationScreen({
+  entry,
+  onBack,
+  onShowSaved,
+}: {
+  entry: MountainEntry;
+  onBack: () => void;
+  /** Goes back to the list with only the maps on this phone. Absent when there are none. */
+  onShowSaved?: () => void;
+}) {
   const s = useStrings(strings);
   const { colors } = useTheme();
   const { language, simulationMode } = usePreferences();
+  const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   const { running } = useSyncExternalStore(hikeFrameStore.subscribe, hikeFrameStore.getSnapshot);
   const awards = useLocalSnapshot(starsStore);
+  const photos = useMountainPhotos();
+  const [viewingPhoto, setViewingPhoto] = useState<ResolvedPhoto | null>(null);
+  const [creditPhotoId, setCreditPhotoId] = useState<string | null>(null);
+  const [failedPhotoIds, setFailedPhotoIds] = useState<Record<string, true>>({});
   const [picked, setPicked] = useState<string>();
   const { mountain, destination } = entry;
   const packId = destination?.id ?? mountain.destinationId;
+  const galleryPhotos = resolveGalleryPhotos(
+    mountain.id,
+    packId,
+    photos.byMountain,
+    photos.localUris,
+  ).filter((item) => !failedPhotoIds[item.id]);
   const [pack, setPack] = useState<DestinationPack | null | undefined>(packId ? undefined : null);
 
-  const reload = useCallback(() => {
-    if (!packId) return;
-    getPack(packId).then(setPack, () => setPack(null));
-  }, [packId]);
+  useEffect(() => {
+    prefetchMountainGallery(mountain.id);
+  }, [mountain.id]);
 
   useEffect(() => {
-    if (focused) reload();
-  }, [reload, focused, entry.downloaded]);
+    if (!focused || !packId) return;
+    getPack(packId).then(setPack, () => setPack(null));
+  }, [packId, focused, entry.downloaded]);
 
   const activePack = packId ? pack : null;
   // Prefer the downloaded copy when present: it is what works offline.
@@ -384,7 +451,17 @@ export function DestinationScreen({ entry, onBack }: { entry: MountainEntry; onB
         </Pressable>
 
         <View style={{ borderRadius: 16, overflow: 'hidden' }}>
-          <Topography />
+          {hasReliefArt(packId) ? (
+            <ReliefFrame
+              destinationId={packId}
+              selectedTrailId={selected?.id}
+              aspectRatio={16 / 10}
+              borderRadius={16}
+              strokeWidth={5}
+            />
+          ) : (
+            <Topography />
+          )}
           <View
             style={{
               position: 'absolute',
@@ -392,6 +469,8 @@ export function DestinationScreen({ entry, onBack }: { entry: MountainEntry; onB
               left: 10,
               right: 10,
               flexDirection: 'row',
+              flexWrap: 'wrap',
+              gap: 6,
               justifyContent: 'space-between',
               alignItems: 'center',
             }}
@@ -407,14 +486,16 @@ export function DestinationScreen({ entry, onBack }: { entry: MountainEntry; onB
                 {fill(s.elevation, { elevation: elevationM.toLocaleString('en-US') })}
               </Text>
             ) : null}
-            <Text
-              style={[
-                textStyles.label,
-                { backgroundColor: colors.surface, color: colors.muted, paddingHorizontal: 7, borderRadius: 6 },
-              ]}
-            >
-              {s.illustration}
-            </Text>
+            {!hasReliefArt(packId) ? (
+              <Text
+                style={[
+                  textStyles.label,
+                  { backgroundColor: colors.surface, color: colors.muted, paddingHorizontal: 7, borderRadius: 6 },
+                ]}
+              >
+                {s.illustration}
+              </Text>
+            ) : null}
           </View>
         </View>
         <View style={styles.header}>
@@ -422,8 +503,8 @@ export function DestinationScreen({ entry, onBack }: { entry: MountainEntry; onB
             <Text accessibilityRole="header" style={[textStyles.title, styles.grow, { color: colors.ink }]}>
               {title}
             </Text>
-            {activePack ? <WorksOfflineIcon /> : null}
           </View>
+          {activePack ? <WorksOfflineBadge /> : null}
           <Text style={[textStyles.body, { color: colors.muted }]}>
             {[...new Set([place, mountain.region].filter(Boolean))].join(' · ')}
           </Text>
@@ -474,6 +555,60 @@ export function DestinationScreen({ entry, onBack }: { entry: MountainEntry; onB
             </View>
           </View>
         </View>
+        {galleryPhotos.length > 0 ? (
+          <Section title={s.photosTitle} colors={colors}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+              {galleryPhotos.map((item) => {
+                const showingCredit = creditPhotoId === item.id;
+                const creditText = fill(s.photoCredit, { credit: item.credit, license: item.license });
+                return (
+                  <Pressable
+                    key={item.id}
+                    accessibilityRole="button"
+                    onPress={() => setViewingPhoto(item)}
+                    style={({ pressed }) => [
+                      styles.photoCard,
+                      { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.8 : 1 },
+                    ]}
+                  >
+                    <View style={styles.photoMedia}>
+                      <Image
+                        source={item.source}
+                        style={styles.photoImage}
+                        resizeMode="cover"
+                        fadeDuration={item.cachedLocally ? 0 : 120}
+                        onError={() =>
+                          setFailedPhotoIds((prev) => (prev[item.id] ? prev : { ...prev, [item.id]: true }))
+                        }
+                      />
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={creditText}
+                        hitSlop={8}
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          setCreditPhotoId((prev) => (prev === item.id ? null : item.id));
+                        }}
+                        style={styles.photoCreditBadge}
+                      >
+                        <Text numberOfLines={showingCredit ? 2 : 1} style={styles.photoCreditBadgeText}>
+                          {showingCredit ? creditText : '©'}
+                        </Text>
+                      </Pressable>
+                    </View>
+                    {item.caption ? (
+                      <View style={styles.photoMeta}>
+                        <Text numberOfLines={2} style={[textStyles.labelStrong, { color: colors.ink }]}>
+                          {item.caption}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </Section>
+        ) : null}
         {selected ? (
           <Section title={s.chooseTrail} colors={colors}>
             {trails.map((t) => {
@@ -583,62 +718,116 @@ export function DestinationScreen({ entry, onBack }: { entry: MountainEntry; onB
         <Text style={[textStyles.label, { color: colors.muted }]}>{s.credit}</Text>
       </ScrollView>
       <View style={{ padding: 12, borderTopWidth: 1, borderColor: colors.line, backgroundColor: colors.surface }}>
-        {mountain.status === 'closed' ? (
-          <View style={[styles.button, { backgroundColor: colors.butter }]}>
-            <TahakIcon name="alert" size={18} color={colors.onButter} />
-            <Text style={[textStyles.bodyStrong, styles.grow, { color: colors.onButter }]}>{s.closedCta}</Text>
-          </View>
-        ) : mountain.level !== 'trail' ? (
-          <Pressable
-            accessibilityRole="button"
-            style={[styles.button, { backgroundColor: colors.tint }]}
-            onPress={() => {
-              manualRequest.set(mountain);
-              focusTab('profile');
-            }}
-          >
-            <Text style={[textStyles.bodyStrong, { color: colors.onTint }]}>{s.manualCta}</Text>
-          </Pressable>
-        ) : running ? (
-          <Pressable
-            style={[styles.button, { backgroundColor: colors.primary }]}
-            onPress={() => {
-              restoreHike();
-              focusTab('hike');
-            }}
-          >
-            <Text style={[textStyles.bodyStrong, { color: colors.onPrimary }]}>{s.active}</Text>
-          </Pressable>
-        ) : activePack && selected ? (
-          <View style={styles.titleRow}>
-            <Pressable
-              accessibilityRole="button"
-              style={[styles.button, styles.grow, { backgroundColor: colors.primary }]}
-              onPress={() => void openMap(true)}
-            >
-              <Text numberOfLines={2} style={[textStyles.bodyStrong, { color: colors.onPrimary }]}>
-                {fill(simulationMode ? s.startDemo : s.startTrail, { trail: localizedPlaceName(selected, language) })}
-              </Text>
-            </Pressable>
+        <View style={column}>
+          {mountain.status === 'closed' ? (
+            <View style={[styles.button, { backgroundColor: colors.butter }]}>
+              <TahakIcon name="alert" size={18} color={colors.onButter} />
+              <Text style={[textStyles.bodyStrong, styles.grow, { color: colors.onButter }]}>{s.closedCta}</Text>
+            </View>
+          ) : mountain.level !== 'trail' ? (
             <Pressable
               accessibilityRole="button"
               style={[styles.button, { backgroundColor: colors.tint }]}
-              onPress={() => void openMap(false)}
+              onPress={() => {
+                manualRequest.set(mountain);
+                focusTab('profile');
+              }}
             >
-              <TahakIcon name="map" size={18} color={colors.onTint} />
-              <Text style={[textStyles.bodyStrong, { color: colors.onTint }]}>{s.map}</Text>
+              <Text style={[textStyles.bodyStrong, { color: colors.onTint }]}>{s.manualCta}</Text>
             </Pressable>
-          </View>
-        ) : destination && activePack === null ? (
-          <DownloadPanel destination={destination} pack={null} onDownloaded={setPack} s={s} colors={colors} />
-        ) : null}
+          ) : running ? (
+            <Pressable
+              style={[styles.button, { backgroundColor: colors.primary }]}
+              onPress={() => {
+                restoreHike();
+                focusTab('hike');
+              }}
+            >
+              <Text style={[textStyles.bodyStrong, { color: colors.onPrimary }]}>{s.active}</Text>
+            </Pressable>
+          ) : activePack && selected ? (
+            <View style={styles.actionRow}>
+              <Pressable
+                accessibilityRole="button"
+                style={[styles.button, styles.startButton, { backgroundColor: colors.primary }]}
+                onPress={() => void openMap(true)}
+              >
+                <Text numberOfLines={2} style={[textStyles.bodyStrong, styles.buttonText, { color: colors.onPrimary }]}>
+                  {fill(simulationMode ? s.startDemo : s.startTrail, { trail: localizedPlaceName(selected, language) })}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                style={[styles.button, { backgroundColor: colors.tint }]}
+                onPress={() => void openMap(false)}
+              >
+                <TahakIcon name="map" size={18} color={colors.onTint} />
+                <Text style={[textStyles.bodyStrong, { color: colors.onTint }]}>{s.map}</Text>
+              </Pressable>
+            </View>
+          ) : destination && activePack === null ? (
+            <DownloadPanel
+              destination={destination}
+              pack={null}
+              onDownloaded={setPack}
+              s={s}
+              colors={colors}
+              docked
+              onShowSaved={onShowSaved}
+            />
+          ) : null}
+        </View>
       </View>
+      <Modal
+        visible={!!viewingPhoto}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        supportedOrientations={['portrait', 'landscape']}
+        onRequestClose={() => setViewingPhoto(null)}
+      >
+        {viewingPhoto ? (
+          <View
+            style={[
+              styles.lightbox,
+              {
+                paddingTop: Math.max(16, insets.top + 12),
+                paddingBottom: Math.max(20, insets.bottom + 12),
+                paddingLeft: Math.max(16, insets.left + 12),
+                paddingRight: Math.max(16, insets.right + 12),
+              },
+            ]}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={s.closePhoto}
+              onPress={() => setViewingPhoto(null)}
+              style={[styles.lightboxClose, { backgroundColor: colors.surface }]}
+            >
+              <TahakIcon name="close" size={20} color={colors.ink} />
+              <Text style={[textStyles.bodyStrong, { color: colors.ink }]}>{s.closePhoto}</Text>
+            </Pressable>
+            <Image source={viewingPhoto.source} style={styles.lightboxImage} resizeMode="contain" />
+            <View style={styles.lightboxCaption}>
+              {viewingPhoto.caption ? (
+                <Text style={[textStyles.bodyStrong, { color: '#F7F4EC', textAlign: 'center' }]}>
+                  {viewingPhoto.caption}
+                </Text>
+              ) : null}
+              <Text style={[textStyles.label, { color: '#D3DCB5', textAlign: 'center' }]}>
+                {fill(s.photoCredit, { credit: viewingPhoto.credit, license: viewingPhoto.license })}
+              </Text>
+            </View>
+          </View>
+        ) : null}
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   content: {
+    ...column,
     paddingHorizontal: 16,
     paddingBottom: 24,
     gap: 12,
@@ -690,6 +879,21 @@ const styles = StyleSheet.create({
     minHeight: 52,
     paddingHorizontal: 20,
     borderRadius: 14,
+  },
+  buttonText: {
+    flexShrink: 1,
+    textAlign: 'center',
+  },
+  // Side by side from 320dp up; large system text wraps Map onto its own line.
+  actionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  startButton: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 170,
   },
   section: {
     gap: 8,
@@ -777,5 +981,65 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
+  },
+  photoCard: {
+    width: 224,
+    borderRadius: 14,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  photoMedia: {
+    position: 'relative',
+  },
+  photoImage: {
+    width: '100%',
+    aspectRatio: 4 / 3,
+  },
+  photoCreditBadge: {
+    position: 'absolute',
+    right: 8,
+    bottom: 8,
+    minWidth: 24,
+    minHeight: 24,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 12,
+    backgroundColor: 'rgba(18, 22, 16, 0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    maxWidth: '88%',
+  },
+  photoCreditBadgeText: {
+    color: '#F5F6F2',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  photoMeta: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 2,
+  },
+  lightbox: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.92)',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  lightboxClose: {
+    alignSelf: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 22,
+  },
+  lightboxImage: {
+    flex: 1,
+    width: '100%',
+  },
+  lightboxCaption: {
+    gap: 4,
+    paddingHorizontal: 8,
   },
 });

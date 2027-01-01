@@ -14,7 +14,7 @@ import {
   type PreparedTrail,
   type SimulatedWalk,
 } from '../hike';
-import { removeMember, SIMULATED_MEMBER_ID, simulatedPeerTransport } from './alertsStore';
+import { markMemberOutOfRange, removeMember, SIMULATED_MEMBER_ID, simulatedPeerTransport } from './alertsStore';
 import {
   incidentRunning,
   startIncident,
@@ -41,23 +41,24 @@ type Running = {
   script: MemberScriptState;
   speed: number;
   sequence: number;
+  outOfRange: boolean;
   stop: () => void;
 };
 
 let running: Running | null = null;
 
-type View = { present: boolean; incident: boolean };
-let view: View = { present: false, incident: false };
+type View = { present: boolean; incident: boolean; outOfRange: boolean };
+let view: View = { present: false, incident: false, outOfRange: false };
 const listeners = new Set<() => void>();
 function setView(next: View) {
-  if (next.present === view.present && next.incident === view.incident) return;
+  if (next.present === view.present && next.incident === view.incident && next.outOfRange === view.outOfRange) return;
   view = next;
   listeners.forEach((listener) => listener());
 }
 
 function onSnapshot() {
   const member = running;
-  if (!member) return;
+  if (!member || member.outOfRange) return;
   const snapshot = member.walk.getSnapshot();
   const peer = simulatedPeerTransport();
   const { latitude, longitude, timestamp } = snapshot.position;
@@ -89,7 +90,7 @@ function onSnapshot() {
     });
   });
   if (!incidentRunning(member.script) && snapshot.speed !== member.speed) member.walk.setSpeed(member.speed);
-  setView({ present: true, incident: incidentRunning(member.script) });
+  setView({ present: true, incident: incidentRunning(member.script), outOfRange: member.outOfRange });
 }
 
 /**
@@ -124,6 +125,7 @@ export function addSimulatedMember({
     script: startMemberScript(),
     speed,
     sequence: 0,
+    outOfRange: false,
     stop: () => {
       unsubscribe();
       walk.stop();
@@ -131,17 +133,31 @@ export function addSimulatedMember({
   };
   walk.start();
   console.log(`[alerts] simulated member ${SIMULATED_MEMBER.name} added on ${trailId}`);
-  setView({ present: true, incident: false });
+  setView({ present: true, incident: false, outOfRange: false });
 }
 
 /** The scripted moment: off the Trail (a Deviation), back, then the Flare, then it stops. */
 export function triggerSimulatedIncident() {
   const member = running;
   if (!member || incidentRunning(member.script)) return;
+  member.outOfRange = false;
   member.script = startIncident(member.script);
   member.walk.setSpeed(SIMULATED_MEMBER.incidentSpeed);
   member.walk.goOffTrail();
-  setView({ present: true, incident: true });
+  setView({ present: true, incident: true, outOfRange: false });
+}
+
+/** Simulates the radio link dropping (and coming back) while keeping the member's dot and any Alert. */
+export function toggleSimulatedOutOfRange() {
+  const member = running;
+  if (!member) return;
+  member.outOfRange = !member.outOfRange;
+  if (member.outOfRange) {
+    markMemberOutOfRange(SIMULATED_MEMBER.id);
+  } else {
+    onSnapshot();
+  }
+  setView({ present: true, incident: incidentRunning(member.script), outOfRange: member.outOfRange });
 }
 
 export function removeSimulatedMember() {
@@ -149,7 +165,7 @@ export function removeSimulatedMember() {
   running.stop();
   running = null;
   removeMember(SIMULATED_MEMBER.id);
-  setView({ present: false, incident: false });
+  setView({ present: false, incident: false, outOfRange: false });
 }
 
 /** Whether the simulated member is walking, and whether its incident is under way. */

@@ -3,7 +3,9 @@ import { useEffect, useReducer, useState } from 'react';
 import { Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import offlineStrings from '../../i18n/offline.strings';
 import { useStrings, useTheme } from '../../settings/preferences';
+import { AirplaneCallNote, AirplaneCard } from '../../shell/offline/NeedsInternetCard';
 import { SettingsButton } from '../../shell/SettingsButton';
 import { TahakMark } from '../../shell/TahakMark';
 import { textStyles } from '../../theme/typography';
@@ -249,6 +251,7 @@ function ActiveFlare({
         </Pressable>
         <GuideLinks s={s} openGuide={openGuide} compact />
         <EmergencyNumber s={s} />
+        <AirplaneCallNote />
       </View>
     </View>
   );
@@ -416,9 +419,11 @@ function EmergencyNumbers({
   destinationName: string | null;
 }) {
   const { colors } = useTheme();
+  const off = useStrings(offlineStrings);
   const localNumbers = confirmedLocalNumbers(destinationId);
   return (
     <View style={styles.section}>
+      <AirplaneCard title={off.callTitle} detail={off.callBody} />
       <EmergencyNumber s={s} />
       {localNumbers.length > 0 ? (
         <View style={styles.rows}>

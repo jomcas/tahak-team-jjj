@@ -11,7 +11,6 @@ import {
   formatCompactClock,
   formatCompactDistance,
   formatCompactElevation,
-  formatCompactSteps,
   getMovingSeconds,
   type HikeRecording,
 } from '../trail/recording';
@@ -23,16 +22,16 @@ export type DockToolItem = {
   label: string;
   icon: IconName;
   primary?: boolean;
-  badge?: boolean;
 };
 
 /**
- * Full-screen Hike mode's bottom dock, kept to two rows (Mobbin: AllTrails and Strava
- * recording screens, one stats card and one big button):
- * - A four-number stats strip (moving time, distance or off-trail distance, steps, climb).
- *   Tapping it opens the full Live Stats screen, where splits and Pause live.
- * - Three buttons: one tool on the left (Ask), the camera for a Memory in the middle as
- *   the main action, and More on the right (Guides, Waypoints, Group and the rest).
+ * Full-screen Hike mode's bottom dock, kept to two rows (Mobbin: Strava and AllTrails
+ * recording screens):
+ * - A three-number stats strip (moving time, distance or off-trail distance, elev gain) in
+ *   large 26 pt figures readable in full sun. Tapping opens Live Stats (where Steps, splits
+ *   and Pause live).
+ * - Three buttons: Ask on the left, the camera for a Memory in the middle, and More on the
+ *   right. No orange badge on More (orange is reserved for the Trail).
  */
 export function HikeDock({
   recording,
@@ -74,14 +73,13 @@ export function HikeDock({
   const dist = formatCompactDistance(deviation ? deviation.offTrailM : recording.distanceM);
   const elev = formatCompactElevation(recording.elevationGainM);
   const stats = [
-    { label: s.statTime, value: formatCompactClock(getMovingSeconds(recording, now)), unit: '', flex: 1.2 },
+    { label: s.statTime, value: formatCompactClock(getMovingSeconds(recording, now)), unit: '', flex: 1.25 },
     {
       label: deviation ? s.statOffTrail : s.statDistance,
       value: dist.value,
       unit: dist.unit,
       flex: 1,
     },
-    { label: s.statSteps, value: formatCompactSteps(recording.steps), unit: '', flex: 1 },
     { label: s.statElevGain, value: elev.value, unit: elev.unit, flex: 1 },
   ];
 
@@ -130,6 +128,7 @@ export function HikeDock({
               </Text>
             </View>
           ))}
+          <MaterialCommunityIcons name="chevron-up" size={20} color={colors.muted} />
           {paused ? (
             <View style={[styles.pausedPill, { backgroundColor: colors.butter }]}>
               <Text style={[textStyles.labelStrong, { color: colors.onButter }]}>{s.liveStatsPaused}</Text>
@@ -172,9 +171,6 @@ function ToolButton({ tool, onPress }: { tool: DockToolItem; onPress: () => void
     >
       <View style={[styles.toolIconBox, { backgroundColor: colors.page, borderColor: colors.line }]}>
         <MaterialCommunityIcons name={tool.icon} size={22} color={colors.ink} />
-        {tool.badge ? (
-          <View style={[styles.badgeDot, { backgroundColor: colors.trail, borderColor: colors.surface }]} />
-        ) : null}
       </View>
       <Text numberOfLines={1} style={[textStyles.labelStrong, { color: colors.ink }]}>
         {tool.label}
@@ -202,7 +198,7 @@ const styles = StyleSheet.create({
   stats: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 48,
+    minHeight: 54,
     gap: 8,
   },
   stat: {
@@ -211,8 +207,8 @@ const styles = StyleSheet.create({
   },
   statValue: {
     ...textStyles.number,
-    fontSize: 20,
-    lineHeight: 24,
+    fontSize: 26,
+    lineHeight: 30,
   },
   statLabel: {
     fontSize: 12,
@@ -221,7 +217,7 @@ const styles = StyleSheet.create({
   pausedPill: {
     position: 'absolute',
     top: -4,
-    right: 0,
+    right: 22,
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 1,
@@ -260,14 +256,5 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
-  },
-  badgeDot: {
-    position: 'absolute',
-    top: 4,
-    right: 6,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    borderWidth: 2,
   },
 });

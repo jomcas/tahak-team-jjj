@@ -1,10 +1,22 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Alert, Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useTheme, useStrings } from '../../settings/preferences';
+import offlineStrings from '../../i18n/offline.strings';
+import { useConnectivity } from '../../shell/connectivity';
 import { focusTab, findFirstHike } from '../../shell/navigation';
+import { fill, NeedsInternetCard } from '../../shell/offline';
+import { useAttempt } from '../../shell/offline/useAttempt';
 import { TahakIcon } from '../../theme/TahakIcon';
 import { textStyles as t } from '../../theme/typography';
-import { getPack } from '../destination-pack';
+import { formatBytes } from '../explore/format';
+import {
+  downloadPack,
+  getDownloadState,
+  getPack,
+  subscribe,
+  type Destination,
+  type Mountain,
+} from '../destination-pack';
 import { PastHikeRow, MemoryCard, deleteHike, requestMap, type SavedHike } from '../hike';
 import { isGps, type Awards } from '../stars';
 import { localDate, type ManualHike } from './manualHikeStore';
@@ -13,22 +25,54 @@ import { Action, Sheet, styles } from './parts';
 import strings from './strings';
 
 type Entry = SavedHike | ManualHike;
+
+/** The Hike is saved but its map was removed, and there is no internet to get it back. */
+function ReplayNeedsInternet({ destination, onReady }: { destination?: Destination; onReady: () => void }) {
+  const off = useStrings(offlineStrings);
+  const { offline } = useConnectivity();
+  const [attempt, setAttempt] = useAttempt(offline);
+  const state = useSyncExternalStore(subscribe, () => (destination ? getDownloadState(destination.id) : null));
+  return (
+    <NeedsInternetCard
+      title={
+        destination ? fill(off.replayNeeds, { size: formatBytes(destination.mapBytes) }) : off.replayNeedsNoSize
+      }
+      detail={off.replayKept}
+      trying={state?.status === 'downloading'}
+      tried={attempt !== null && state?.status === 'error'}
+      onTry={
+        destination
+          ? () => {
+              setAttempt(0);
+              downloadPack(destination).then(onReady, () => undefined /* shown from the state */);
+            }
+          : undefined
+      }
+    />
+  );
+}
+
 export function Journal({
   hikes,
   earlier,
+  mountains,
   awards,
   active,
   onAdd,
 }: {
   hikes: SavedHike[];
   earlier: ManualHike[];
+  mountains: readonly Mountain[];
   awards: Awards;
   active: boolean;
   onAdd: () => void;
 }) {
   const s = useStrings(strings);
   const { colors: c } = useTheme();
+  const { offline } = useConnectivity();
   const [selected, select] = useState<Entry | null>(null);
+  /** The Hike whose replay needs a map that is no longer on the phone. */
+  const [missing, setMissing] = useState<string | null>(null);
   const [memory, showMemory] = useState<SavedHike['memories'][number] | null>(null);
   const date = (h: Entry) => ('date' in h ? h.date : localDate(new Date(h.endedAtMs)));
   const rows = [...hikes, ...earlier].sort((a, b) => date(b).localeCompare(date(a)));
@@ -47,7 +91,8 @@ export function Journal({
   const replay = async (h: SavedHike) => {
     const pack = await getPack(h.destinationId);
     if (!pack) {
-      Alert.alert(s.missingPack);
+      if (offline) setMissing(h.id);
+      else Alert.alert(s.missingPack);
       return;
     }
     select(null);
@@ -163,7 +208,16 @@ export function Journal({
                   </ScrollView>
                 </>
               ) : null}
-              {!active ? <Action label={s.replay} press={() => void replay(selected).catch(failed)} /> : null}
+              {active ? null : offline && missing === selected.id ? (
+                <ReplayNeedsInternet
+                  destination={
+                    mountains.find((m) => m.destinationId === selected.destinationId)?.catalogDestination
+                  }
+                  onReady={() => void replay(selected).catch(failed)}
+                />
+              ) : (
+                <Action label={s.replay} press={() => void replay(selected).catch(failed)} />
+              )}
             </>
           ) : (
             <Text style={[t.body, { color: c.ink }]}>{selected.note || s.manual}</Text>

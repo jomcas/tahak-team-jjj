@@ -4,6 +4,7 @@ import { useFlareActive } from '../flare';
 import { useStrings } from '../../settings/preferences';
 import { fill, formatDistance } from '../hike/format';
 import { alertsStore, onAlertReceived, sendAlert, useMembers } from './alertsStore';
+import { useGroupSession } from './groupHikeService';
 import { memberStatus } from './memberState';
 import { clearMemberAlert, postMemberAlert } from './notifications';
 import strings from './strings';
@@ -101,6 +102,22 @@ export function useSelfAlerts(
       if (now) sendAlert('flare-stopped', toPosition(now));
     };
   }, [hikeId, flare]);
+
+  // After relinking to the leader, resend any currently active Deviation or Flare so the rest
+  // of the group gets our live state immediately (Phase 5).
+  const { reconnectedAt } = useGroupSession();
+  useEffect(() => {
+    if (hikeId === null || reconnectedAt === null) return;
+    const at = where.current;
+    if (!at) return;
+    if (startedMs !== null && !taskOwned) {
+      sendAlert('deviation', toPosition(at), { offTrailM: startedOffM, time: startedMs });
+    }
+    if (flare) {
+      sendAlert('flare', toPosition(at));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only resend on reconnect edge
+  }, [reconnectedAt]);
 }
 
 function toPosition({ latitude, longitude }: AlertPosition): AlertPosition {
