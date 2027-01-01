@@ -27,6 +27,7 @@ import {
   buildMountainEntries,
   DEFAULT_EXPLORE_FILTERS,
   filterMountainEntries,
+  mountainPlaceLabel,
   parseDaysBucket,
   splitExploreSections,
 } from '../src/modules/explore/mountainQuery.ts';
@@ -542,4 +543,21 @@ test('all 238 mapped mountains have bundled Day/Night relief art and simplified 
     assert.ok(existsSync(join(import.meta.dirname, `../assets/relief/night/${did}.webp`)), `missing night relief ${did}`);
   }
   assert.ok(existsSync(join(import.meta.dirname, '../assets/photos/ulap.webp')));
+});
+
+describe('mountainPlaceLabel', () => {
+  const batulao = sampleMountain({ id: 'batulao', name: 'Mount Batulao', municipality: 'Calaca' });
+
+  test("uses the Destination Pack's place, not the town the map point falls in", () => {
+    assert.equal(
+      mountainPlaceLabel(batulao, sampleDest('batulao', 'Mt. Batulao', 'Nasugbu, Batangas')),
+      'Nasugbu, Batangas',
+    );
+  });
+
+  test('uses the directory for a mountain with no Destination Pack', () => {
+    assert.equal(mountainPlaceLabel(batulao, null), 'Calaca, Batangas');
+    assert.equal(mountainPlaceLabel({ ...batulao, municipality: null }, null), 'Batangas');
+    assert.equal(mountainPlaceLabel({ ...batulao, municipality: null, province: null }, null), 'Calabarzon');
+  });
 });

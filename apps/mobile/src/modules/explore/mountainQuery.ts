@@ -257,14 +257,18 @@ export function activeFilterCount(filters: ExploreFilters): number {
   return count;
 }
 
-/** Human-readable place subtitle for a Mountain (e.g. "Nasugbu, Batangas" or "Jaro, Leyte"). */
+/**
+ * Human-readable place subtitle for a Mountain (e.g. "Nasugbu, Batangas" or "Jaro, Leyte").
+ * A Destination Pack's place wins: it is where the hike is, and matches the pack's description.
+ * The directory's town is only where the map point falls, which can be across a town border.
+ */
 export function mountainPlaceLabel(mountain: Mountain, destination: Destination | null): string {
+  if (destination?.region) return destination.region;
   if (mountain.municipality && mountain.province) {
     return `${mountain.municipality}, ${mountain.province}`;
   }
   if (mountain.province) return mountain.province;
-  if (mountain.region) return mountain.region;
-  return destination?.region ?? '';
+  return mountain.region ?? '';
 }
 
 export function ledgerSections(entries: readonly MountainEntry[], showFacts: boolean) {

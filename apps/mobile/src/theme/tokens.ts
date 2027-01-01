@@ -90,3 +90,14 @@ const night: Palette = {
 };
 
 export const palettes: Record<ThemeMode, Palette> = { day, night };
+
+/**
+ * Colors for the native Switch. The thumb overlaps both the track and the card behind it, so it
+ * has to stand out from both. By night that means a light thumb: one in the card's own color
+ * disappears, on or off.
+ */
+export function switchColors(mode: ThemeMode, on: boolean): { thumb: string; track: { true: string; false: string } } {
+  const c = palettes[mode];
+  if (mode === 'day') return { thumb: c.surface, track: { true: c.primary, false: c.line } };
+  return { thumb: on ? c.primary : c.muted, track: { true: c.tint, false: c.line } };
+}
