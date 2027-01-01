@@ -32,10 +32,19 @@ android {
                 logger.warn("apps/mobile/android is missing: this watch build will not pair with the phone app. Run `npx expo prebuild` there first.")
             }
         }
+        // Tahak's private key, as in apps/mobile/plugins/withReleaseSigning.js.
+        System.getenv("TAHAK_KEYSTORE")?.let { path ->
+            create("tahak") {
+                storeFile = file(path)
+                storePassword = System.getenv("TAHAK_KEYSTORE_PASSWORD")
+                keyAlias = "tahak"
+                keyPassword = System.getenv("TAHAK_KEYSTORE_PASSWORD")
+            }
+        } ?: logger.warn("TAHAK_KEYSTORE is not set: release builds use the public debug key. Do not publish them.")
     }
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("tahak") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = false
         }
     }

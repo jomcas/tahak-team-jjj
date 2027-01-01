@@ -79,6 +79,8 @@ module.exports = {
       // withMapAssets bundles the glyphs and sprites the style needs, so nothing is fetched.
       '@maplibre/maplibre-react-native',
       './plugins/withMapAssets',
+      // Release builds use Tahak's private key when TAHAK_KEYSTORE is set.
+      './plugins/withReleaseSigning',
       [
         'expo-location',
         {
