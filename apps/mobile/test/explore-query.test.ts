@@ -1,7 +1,7 @@
 // Tests for the Explore mountains directory: paginated Supabase fetch, atomic offline cache,
 // search across 2,882 peaks (including alt_names and listed-only search unlock), filters,
 // and offline vs server-error directory loading.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildBundledDirectory } from '../src/modules/destination-pack/bundledDirectory.ts';
 import assert from 'node:assert/strict';
@@ -19,6 +19,9 @@ import { loadExploreDirectory } from '../src/modules/explore/catalogStatus.ts';
 import {
   activeFilterCount,
   ledgerSections,
+  galleryColumns,
+  gallerySections,
+  pickSpotlightEntry,
   descentEstimate,
   availableRegions,
   buildMountainEntries,
@@ -498,4 +501,45 @@ test('trail comparison uses mapped minutes or the documented 1.4 km/h descent fa
   assert.equal(descentEstimate({ distanceM: 3392, descentMinutes: null }), 146);
   assert.equal(descentEstimate({ distanceM: 3392, descentMinutes: 107 }), 107);
   assert.equal(descentEstimate({ distanceM: 0 }), null);
+});
+
+test('Explore gallery computes responsive columns, picks photo spotlight, deduplicates saved peaks, and orders regions by Trail count', () => {
+  assert.equal(galleryColumns(320, 1), 1);
+  assert.equal(galleryColumns(390, 1.3), 1);
+  assert.equal(galleryColumns(390, 1), 2);
+  assert.equal(galleryColumns(640, 1), 3);
+  assert.equal(galleryColumns(900, 1), 4);
+
+  const rows = JSON.parse(readFileSync(join(import.meta.dirname, '../../../content/mountains/catalog.json'), 'utf8'));
+  const packs = JSON.parse(readFileSync(join(import.meta.dirname, '../assets/trailPreviews.json'), 'utf8'));
+  const all = buildBundledDirectory(rows, packs);
+  const entries = buildMountainEntries(all, [], []);
+  const browse = filterMountainEntries(entries, '', DEFAULT_EXPLORE_FILTERS);
+
+  const spotlight = pickSpotlightEntry(browse, ['ulap']);
+  assert.equal(spotlight?.mountain.destinationId, 'ulap');
+
+  const excluded = new Set([spotlight!.mountain.id]);
+  const { regions, facts } = gallerySections(browse, excluded);
+  assert.equal(facts.length, 79);
+  assert.ok(regions.length >= 15);
+  // Regions are sorted by descending Trail count.
+  for (let i = 1; i < regions.length; i++) {
+    assert.ok(regions[i - 1].items.length >= regions[i].items.length);
+  }
+  assert.ok(!regions.some((r) => r.items.some((e) => e.mountain.id === spotlight!.mountain.id)));
+});
+
+test('all 238 mapped mountains have bundled Day/Night relief art and simplified OSM routes', () => {
+  const packs = JSON.parse(readFileSync(join(import.meta.dirname, '../assets/trailPreviews.json'), 'utf8'));
+  const routes = JSON.parse(readFileSync(join(import.meta.dirname, '../assets/reliefRoutes.json'), 'utf8'));
+  const dids = Object.keys(packs);
+  assert.equal(dids.length, 238);
+  for (const did of dids) {
+    assert.ok(routes[did], `missing route entry for ${did}`);
+    assert.ok(routes[did].t.length >= 1, `missing simplified trail for ${did}`);
+    assert.ok(existsSync(join(import.meta.dirname, `../assets/relief/day/${did}.webp`)), `missing day relief ${did}`);
+    assert.ok(existsSync(join(import.meta.dirname, `../assets/relief/night/${did}.webp`)), `missing night relief ${did}`);
+  }
+  assert.ok(existsSync(join(import.meta.dirname, '../assets/photos/ulap.webp')));
 });

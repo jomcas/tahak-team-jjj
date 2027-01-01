@@ -1,0 +1,21 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.tahak'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.tahakwatch"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+}
+
+dependencies {
+  // The Wearable Data Layer: phone and watch over Bluetooth, no internet needed (ADR 0002).
+  // Keep the same version as apps/watch.
+  implementation 'com.google.android.gms:play-services-wearable:19.0.0'
+}

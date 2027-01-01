@@ -40,6 +40,6 @@ export default {
     icon: 'message-outline',
     order: 1,
     primary: true,
-    Sheet: withModelGate(HikeAskSheet),
+    Sheet: withModelGate(HikeAskSheet, { compact: true }),
   },
 } satisfies FeatureModule;

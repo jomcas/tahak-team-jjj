@@ -6,7 +6,15 @@ import { DestinationEditor } from './components/DestinationEditor';
 import { errorMessage, Field, Notice } from './components/Field';
 import { NewDestinationForm } from './components/DestinationDetails';
 import { MountainsDirectory } from './components/MountainsDirectory';
-import { checkMembership, configError, listDestinations, listMountains, supabase, type Membership } from './lib/api';
+import {
+  checkMembership,
+  configError,
+  listDestinations,
+  listMountainPhotoCounts,
+  listMountains,
+  supabase,
+  type Membership,
+} from './lib/api';
 import type { DestinationRow, MountainRow } from './lib/types';
 
 export function App() {
@@ -108,6 +116,7 @@ function TeamGate({ session }: { session: Session }) {
 function Portal({ email, onSignOut }: { email: string; onSignOut: () => void }) {
   const [destinations, setDestinations] = useState<DestinationRow[] | null>(null);
   const [mountains, setMountains] = useState<MountainRow[] | null | undefined>(undefined);
+  const [photoCounts, setPhotoCounts] = useState<Record<string, number>>({});
   const [section, setSection] = useState<'destinations' | 'mountains'>('destinations');
   const [selected, setSelected] = useState<string | 'new' | null>(null);
   const [promoting, setPromoting] = useState<MountainRow | null>(null);
@@ -115,9 +124,14 @@ function Portal({ email, onSignOut }: { email: string; onSignOut: () => void }) 
 
   async function refresh(select?: string) {
     try {
-      const [dests, mtns] = await Promise.all([listDestinations(), listMountains()]);
+      const [dests, mtns, counts] = await Promise.all([
+        listDestinations(),
+        listMountains(),
+        listMountainPhotoCounts(),
+      ]);
       setDestinations(dests);
       setMountains(mtns);
+      setPhotoCounts(counts);
       if (select) {
         setSection('destinations');
         setSelected(select);
@@ -196,6 +210,7 @@ function Portal({ email, onSignOut }: { email: string; onSignOut: () => void }) 
             ) : (
               <MountainsDirectory
                 mountains={mountains}
+                photoCounts={photoCounts}
                 onChanged={() => void refresh()}
                 onOpenDestination={(destId) => {
                   setSection('destinations');

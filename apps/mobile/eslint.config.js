@@ -9,7 +9,7 @@ const TEXT_PROPS = '/^(accessibilityLabel|accessibilityHint|aria-label|placehold
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ['android/*', 'ios/*', 'dist/*', '.expo/*'],
+    ignores: ['android/*', 'modules/*/android/build/**', 'ios/*', 'dist/*', '.expo/*'],
   },
   {
     // No hard-coded UI text: every visible string comes from a catalog (src/i18n/types.ts).

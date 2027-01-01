@@ -3,6 +3,7 @@ import { useIsFocused } from '@react-navigation/native';
 import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useStrings, useTheme } from '../../settings/preferences';
 import { useLocalSnapshot } from '../../settings/useLocalSnapshot';
+import { OfflineStrip } from '../../shell/offline';
 import { Segmented } from '../../shell/SettingsSheet';
 import { TahakIcon, type TahakIconName } from '../../theme/TahakIcon';
 import { textStyles as t } from '../../theme/typography';
@@ -148,6 +149,7 @@ export function ProfileScreen() {
       contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 14 }}
       keyboardShouldPersistTaps="handled"
     >
+      <OfflineStrip quiet />
       <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.line }]}>
         <View style={styles.row}>
           <Pressable
@@ -249,7 +251,14 @@ export function ProfileScreen() {
       ) : current === 'stars' ? (
         <Stars stats={stats} />
       ) : loaded ? (
-        <Journal hikes={hikes} earlier={earlier} active={active} awards={awards} onAdd={() => setAdding(true)} />
+        <Journal
+          hikes={hikes}
+          earlier={earlier}
+          mountains={mountains}
+          active={active}
+          awards={awards}
+          onAdd={() => setAdding(true)}
+        />
       ) : null}
       {focused && (adding || requested) ? (
         <ManualHikeSheet

@@ -9,11 +9,11 @@ import { PanelButton } from './parts';
 
 /**
  * Floating map controls during full-screen Hike mode, sitting directly above the HikeDock.
- * - Right edge: one stacked pill with North-up compass, Recenter GPS and Glance lock, always
- *   there. (The camera lives in the dock.)
- * - During a Deviation, a full-width "Open Guide: Lost on the trail" card (ADR 0004: red icon
- *   only, on a neutral surface).
- * - One small line of OSM/Protomaps attribution, always.
+ * - Right edge: one stacked pill with North-up compass, Recenter GPS and Glance lock (52x52
+ *   targets for outdoor/gloved hands).
+ * - During a Deviation, the "Open Guide: Lost on the trail" card sits beside the rail so it
+ *   stops covering the Trail line above.
+ * - One small attribution button, always.
  * - Location permission or no-fix message panel when GPS needs attention.
  */
 export function HikeMapRail({
@@ -57,63 +57,67 @@ export function HikeMapRail({
         </View>
       ) : null}
 
-      {inDeviation ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={s.openLostGuide}
-          onPress={onOpenLostGuide}
-          style={({ pressed }) => [
-            styles.lostButton,
-            { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.85 : 1 },
-          ]}
-        >
-          <MaterialCommunityIcons name="compass-off-outline" size={22} color={colors.dangerIcon} />
-          <Text numberOfLines={2} style={[textStyles.labelStrong, styles.grow, { color: colors.ink }]}>
-            {s.openLostGuide}
-          </Text>
-          <MaterialCommunityIcons name="chevron-right" size={20} color={colors.muted} />
-        </Pressable>
-      ) : null}
+      <View style={styles.controlsRow} pointerEvents="box-none">
+        {inDeviation ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={s.openLostGuide}
+            onPress={onOpenLostGuide}
+            style={({ pressed }) => [
+              styles.lostButton,
+              { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.85 : 1 },
+            ]}
+          >
+            <MaterialCommunityIcons name="compass-off-outline" size={22} color={colors.dangerIcon} />
+            <Text numberOfLines={2} style={[textStyles.labelStrong, styles.grow, { color: colors.ink }]}>
+              {s.openLostGuide}
+            </Text>
+            <MaterialCommunityIcons name="chevron-right" size={20} color={colors.muted} />
+          </Pressable>
+        ) : (
+          <View style={styles.grow} pointerEvents="none" />
+        )}
 
-      <View style={styles.rightStack} pointerEvents="box-none">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={s.attributionButton}
-          onPress={() => Alert.alert(s.attributionButton, s.attribution, [{ text: s.okay }])}
-          hitSlop={8}
-          style={({ pressed }) => [
-            styles.attributionBtn,
-            { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.7 : 0.9 },
-          ]}
-        >
-          <MaterialCommunityIcons name="information-outline" size={18} color={colors.muted} />
-        </Pressable>
+        <View style={styles.rightStack} pointerEvents="box-none">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={s.attributionButton}
+            onPress={() => Alert.alert(s.attributionButton, s.attribution, [{ text: s.okay }])}
+            hitSlop={8}
+            style={({ pressed }) => [
+              styles.attributionBtn,
+              { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.7 : 0.9 },
+            ]}
+          >
+            <MaterialCommunityIcons name="information-outline" size={18} color={colors.muted} />
+          </Pressable>
 
-        <View style={[styles.rail, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={s.northUp}
-            onPress={onResetNorth}
-            style={({ pressed }) => [styles.railButton, { borderBottomColor: colors.line, opacity: pressed ? 0.7 : 1 }]}
-          >
-            <MaterialCommunityIcons name="compass-outline" size={22} color={colors.ink} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={s.recenter}
-            onPress={onRecenter}
-            style={({ pressed }) => [styles.railButton, { borderBottomColor: colors.line, opacity: pressed ? 0.7 : 1 }]}
-          >
-            <MaterialCommunityIcons name="crosshairs-gps" size={22} color={colors.gps} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={s.glanceLock}
-            onPress={onGlance}
-            style={({ pressed }) => [styles.railButtonLast, { opacity: pressed ? 0.7 : 1 }]}
-          >
-            <MaterialCommunityIcons name="cellphone-lock" size={22} color={colors.ink} />
-          </Pressable>
+          <View style={[styles.rail, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={s.northUp}
+              onPress={onResetNorth}
+              style={({ pressed }) => [styles.railButton, { borderBottomColor: colors.line, opacity: pressed ? 0.7 : 1 }]}
+            >
+              <MaterialCommunityIcons name="compass-outline" size={24} color={colors.ink} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={s.recenter}
+              onPress={onRecenter}
+              style={({ pressed }) => [styles.railButton, { borderBottomColor: colors.line, opacity: pressed ? 0.7 : 1 }]}
+            >
+              <MaterialCommunityIcons name="crosshairs-gps" size={24} color={colors.gps} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={s.glanceLock}
+              onPress={onGlance}
+              style={({ pressed }) => [styles.railButtonLast, { opacity: pressed ? 0.7 : 1 }]}
+            >
+              <MaterialCommunityIcons name="cellphone-lock" size={24} color={colors.ink} />
+            </Pressable>
+          </View>
         </View>
       </View>
     </View>
@@ -136,8 +140,12 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
   },
+  controlsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 10,
+  },
   rightStack: {
-    alignSelf: 'flex-end',
     alignItems: 'center',
     gap: 8,
   },
@@ -145,6 +153,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   lostButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -183,15 +192,15 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
   },
   railButton: {
-    width: 48,
-    height: 46,
+    width: 52,
+    height: 52,
     alignItems: 'center',
     justifyContent: 'center',
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   railButtonLast: {
-    width: 48,
-    height: 46,
+    width: 52,
+    height: 52,
     alignItems: 'center',
     justifyContent: 'center',
   },

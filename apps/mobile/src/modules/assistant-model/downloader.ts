@@ -16,7 +16,8 @@ export type ModelState =
   | { status: 'missing'; bytesDone: number; bytesTotal: number }
   | { status: 'downloading'; bytesDone: number; bytesTotal: number }
   | { status: 'paused'; bytesDone: number; bytesTotal: number }
-  | { status: 'error'; bytesDone: number; bytesTotal: number; message: string }
+  /** retryable: may go away by itself (a dropped connection, not a wrong file or a full disk). */
+  | { status: 'error'; bytesDone: number; bytesTotal: number; message: string; retryable: boolean }
   | { status: 'ready'; bytesDone: number; bytesTotal: number };
 
 export type ModelStatus = ModelState['status'];
@@ -61,6 +62,8 @@ export type DownloaderOptions = {
   log?: (message: string) => void;
   /** Wait before retrying after a network failure. 0 or less turns automatic retry off. */
   retryDelayMs?: number;
+  /** False while the phone is known to be offline: automatic retries wait for retry(). */
+  canRetry?: () => boolean;
   setTimer?: (callback: () => void, ms: number) => unknown;
   clearTimer?: (timer: unknown) => void;
   /** Milliseconds; throttles progress updates. */
@@ -74,6 +77,8 @@ export type ModelDownloader = {
   subscribe(listener: () => void): () => void;
   /** Starts or resumes the download. Does nothing if ready or already downloading. */
   start(): void;
+  /** The internet came back: starts again if the last failure is one a retry can fix. */
+  retry(): void;
   /** Pauses the download, keeping the bytes so far. Also stops automatic retry. */
   pause(): void;
   /** Absolute paths of the manifest's files, in manifest order. */
@@ -118,6 +123,7 @@ export function createModelDownloader(options: DownloaderOptions): ModelDownload
   const { fs, manifest } = options;
   const log = options.log ?? (() => {});
   const retryDelayMs = options.retryDelayMs ?? 15_000;
+  const canRetry = options.canRetry ?? (() => true);
   const setTimer = options.setTimer ?? ((callback, ms) => setTimeout(callback, ms));
   const clearTimer = options.clearTimer ?? ((timer) => clearTimeout(timer as ReturnType<typeof setTimeout>));
   const now = options.now ?? (() => Date.now());
@@ -160,14 +166,23 @@ export function createModelDownloader(options: DownloaderOptions): ModelDownload
     transfer = null;
     const { bytesDone } = inspectFiles(fs, manifest);
     log(`error at ${bytesDone}/${bytesTotal} bytes: ${message}`);
-    setState({ status: 'error', bytesDone, bytesTotal, message });
+    setState({ status: 'error', bytesDone, bytesTotal, message, retryable: retry });
     if (retry && retryDelayMs > 0 && !disposed) {
+      if (!canRetry()) {
+        log('offline: waiting for internet');
+        return;
+      }
       log(`retrying in ${Math.round(retryDelayMs / 1000)} s`);
       retryTimer = setTimer(() => {
         retryTimer = null;
-        if (state.status === 'error') start();
+        // Went offline during the wait: retry() takes over.
+        if (canRetry()) retryNow();
       }, retryDelayMs);
     }
+  }
+
+  function retryNow() {
+    if (state.status === 'error' && state.retryable) start();
   }
 
   /** Downloads the next missing file, or finishes. */
@@ -278,6 +293,7 @@ export function createModelDownloader(options: DownloaderOptions): ModelDownload
       return () => listeners.delete(listener);
     },
     start,
+    retry: retryNow,
     pause,
     paths: () => manifest.files.map((file) => `${folder}/${file.name}`),
     refresh() {

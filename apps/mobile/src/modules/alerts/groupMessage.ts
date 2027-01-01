@@ -29,8 +29,10 @@ export type GroupMessage =
   | { v: 1; kind: 'roster'; hikeId: string; leaderId: string; members: GroupMemberInfo[] }
   | { v: 1; kind: 'position'; hikeId: string; update: MemberPosition }
   | { v: 1; kind: 'alert'; hikeId: string; alert: Alert }
-  /** A member left (they ended their Hike, or the leader saw them disconnect). */
+  /** A member left intentionally (they tapped Leave or ended their Hike). */
   | { v: 1; kind: 'leave'; hikeId: string; memberId: string }
+  /** A member's radio link dropped; keep their dot and any Alert, marked out of range. */
+  | { v: 1; kind: 'disconnected'; hikeId: string; memberId: string }
   /** The leader ended the Hike: the group dissolves for everyone. */
   | { v: 1; kind: 'end'; hikeId: string }
   | { v: 1; kind: 'full'; hikeId: string };
@@ -160,6 +162,8 @@ export function decodeGroupMessage(text: string): GroupMessage | null {
     }
     case 'leave':
       return isId(raw.memberId) ? { v: 1, kind: 'leave', hikeId, memberId: raw.memberId } : null;
+    case 'disconnected':
+      return isId(raw.memberId) ? { v: 1, kind: 'disconnected', hikeId, memberId: raw.memberId } : null;
     case 'full':
       return { v: 1, kind: 'full', hikeId };
     case 'end':
@@ -172,11 +176,14 @@ export function decodeGroupMessage(text: string): GroupMessage | null {
 // --- the QR code and its parts ---
 
 const QR_PREFIX = 'TAHAK-GROUP';
+export const QR_VERSION_V1 = 1;
+export const QR_VERSION_V2 = 2;
 /** No 0/O, 1/I/L: easy to read aloud and to tell apart on a small screen. */
 const SECRET_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const JOIN_SECRET_LENGTH = 6;
 const HIKE_ID_PATTERN = /^[A-Za-z0-9-]{4,36}$/;
 const ENDPOINT_NAME_PATTERN = /^tahak-[a-z0-9]{6}$/;
+const ROUTE_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 
 export type GroupJoinCode = {
   hikeId: string;
@@ -184,6 +191,10 @@ export type GroupJoinCode = {
   secret: string;
   /** The Nearby endpoint name the leader advertises under. Carries no personal name. */
   leaderEndpointName: string;
+  /** QR v2: the Destination id the leader is hiking, so joiners always match. */
+  destinationId?: string;
+  /** QR v2: the Trail id the leader is hiking. */
+  trailId?: string;
 };
 
 export function isJoinSecret(value: string): boolean {
@@ -216,27 +227,69 @@ export function newGroupId(prefix: string, random: () => number = Math.random): 
   return `${prefix}-${randomFrom('abcdefghijklmnopqrstuvwxyz0123456789', 8, random)}`;
 }
 
-/** The text the leader's QR code holds. Throws on parts that would not scan back. */
+/**
+ * The text the leader's QR code holds. Emits version 2 when destinationId and trailId are
+ * provided, else version 1. Throws on parts that would not scan back.
+ */
 export function encodeJoinCode(code: GroupJoinCode): string {
   if (!HIKE_ID_PATTERN.test(code.hikeId)) throw new Error(`Invalid Hike id: ${code.hikeId}`);
   if (!isJoinSecret(code.secret)) throw new Error('Invalid join secret');
   if (!ENDPOINT_NAME_PATTERN.test(code.leaderEndpointName)) {
     throw new Error(`Invalid leader endpoint name: ${code.leaderEndpointName}`);
   }
-  return [QR_PREFIX, GROUP_MESSAGE_VERSION, code.hikeId, code.secret, code.leaderEndpointName].join('|');
+  const hasDest = code.destinationId !== undefined;
+  const hasTrail = code.trailId !== undefined;
+  if (hasDest !== hasTrail) {
+    throw new Error('Both destinationId and trailId are required for QR version 2');
+  }
+  if (hasDest && hasTrail) {
+    if (!ROUTE_ID_PATTERN.test(code.destinationId as string)) {
+      throw new Error(`Invalid Destination id: ${code.destinationId}`);
+    }
+    if (!ROUTE_ID_PATTERN.test(code.trailId as string)) {
+      throw new Error(`Invalid Trail id: ${code.trailId}`);
+    }
+    return [
+      QR_PREFIX,
+      QR_VERSION_V2,
+      code.hikeId,
+      code.secret,
+      code.leaderEndpointName,
+      code.destinationId,
+      code.trailId,
+    ].join('|');
+  }
+  return [QR_PREFIX, QR_VERSION_V1, code.hikeId, code.secret, code.leaderEndpointName].join('|');
 }
 
 /**
- * The join code in a scanned QR code, or null if it is not a Tahak Group Hike code this
- * version reads (another app's QR, a newer version, a damaged scan).
+ * The join code in a scanned QR code (reads both version 1 and version 2), or null if it is
+ * not a Tahak Group Hike code this version reads.
  */
 export function decodeJoinCode(text: string): GroupJoinCode | null {
-  if (typeof text !== 'string' || text.length > 200) return null;
+  if (typeof text !== 'string' || text.length > 320) return null;
   const parts = text.trim().split('|');
-  if (parts.length !== 5 || parts[0] !== QR_PREFIX || parts[1] !== String(GROUP_MESSAGE_VERSION)) return null;
-  const [, , hikeId, secret, leaderEndpointName] = parts;
-  if (!HIKE_ID_PATTERN.test(hikeId) || !isJoinSecret(secret) || !ENDPOINT_NAME_PATTERN.test(leaderEndpointName)) {
-    return null;
+  if (parts[0] !== QR_PREFIX) return null;
+  const version = parts[1];
+  if (version === String(QR_VERSION_V1) && parts.length === 5) {
+    const [, , hikeId, secret, leaderEndpointName] = parts;
+    if (!HIKE_ID_PATTERN.test(hikeId) || !isJoinSecret(secret) || !ENDPOINT_NAME_PATTERN.test(leaderEndpointName)) {
+      return null;
+    }
+    return { hikeId, secret, leaderEndpointName };
   }
-  return { hikeId, secret, leaderEndpointName };
+  if (version === String(QR_VERSION_V2) && parts.length === 7) {
+    const [, , hikeId, secret, leaderEndpointName, destinationId, trailId] = parts;
+    if (
+      !HIKE_ID_PATTERN.test(hikeId) ||
+      !isJoinSecret(secret) ||
+      !ENDPOINT_NAME_PATTERN.test(leaderEndpointName) ||
+      !ROUTE_ID_PATTERN.test(destinationId) ||
+      !ROUTE_ID_PATTERN.test(trailId)
+    ) {
+      return null;
+    }
+    return { hikeId, secret, leaderEndpointName, destinationId, trailId };
+  }
+  return null;
 }

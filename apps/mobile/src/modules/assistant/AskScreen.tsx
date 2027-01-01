@@ -17,6 +17,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { usePreferences, useStrings, useTheme } from '../../settings/preferences';
+import { OfflineStrip } from '../../shell/offline';
 import type { Palette } from '../../theme/tokens';
 import { textStyles } from '../../theme/typography';
 import type { HikeToolProps } from '../types';
@@ -222,6 +223,7 @@ export function AskChat({
               ) : null
             ) : (
               <View style={styles.intro}>
+                {messages.length === 0 ? <OfflineStrip quiet /> : null}
                 <Text style={[textStyles.heading, ink]}>{s.introTitle}</Text>
                 <Text style={[textStyles.body, muted]}>{s.introBody}</Text>
                 {messages.length === 0 ? (

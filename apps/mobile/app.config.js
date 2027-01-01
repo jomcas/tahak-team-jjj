@@ -13,7 +13,7 @@ module.exports = {
     name: 'Tahak',
     slug: 'tahak',
     scheme: 'tahak',
-    version: '1.1.1',
+    version: '1.2.0',
     orientation: 'portrait',
     icon: './assets/icon.png',
     userInterfaceStyle: 'light',
@@ -24,7 +24,7 @@ module.exports = {
     android: {
       package: 'com.tahak.app',
       // Raise by one for every release APK, so it installs as an update (v1.0.0 was 1).
-      versionCode: 3,
+      versionCode: 6,
       adaptiveIcon: {
         backgroundColor: PAGE_DAY,
         foregroundImage: './assets/android-icon-foreground.png',
@@ -35,6 +35,15 @@ module.exports = {
     },
     plugins: [
       'expo-dev-client',
+      [
+        'expo-splash-screen',
+        {
+          backgroundColor: PAGE_DAY,
+          image: './assets/tahak-mark-day.png',
+          imageWidth: 96,
+          resizeMode: 'contain',
+        },
+      ],
       // Plays Memory videos on the phone (no background playback, no picture-in-picture).
       ['expo-video', { supportsBackgroundPlayback: false, supportsPictureInPicture: false }],
       [

@@ -9,7 +9,7 @@ Vocabulary follows [CONTEXT.md](../CONTEXT.md). Decisions with lasting weight li
 - Everything works offline on the trail ([ADR 0002](adr/0002-offline-only-core.md)).
 - Languages: English and Filipino in the UI and content. Other dialects get best-effort answers from the Assistant only.
 - Assistant answer language follows the UI language: English UI gives English answers (the default), Filipino UI gives Taglish answers. Hikers can ask in English, Filipino or Taglish either way. Decided at the Wave 0 go/no-go because the 4B model answers better in English.
-- Watch support means only that Deviation alerts mirror to a paired watch as phone notifications.
+- A Wear OS companion app (`apps/watch`) shows the Hike, shakes for alarms and can fire the phone's Flare. It has not been tested on a real watch. Without it, Deviation alerts mirror to a paired watch as phone notifications.
 
 ## Core loop (must work in airplane mode)
 

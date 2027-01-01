@@ -97,6 +97,9 @@ export function stopFlare(): void {
   setState({ active: false, torch: false });
 }
 
+/** The Flare for code outside React: the watch link reports it to the wrist. */
+export const flareStore = { subscribe, getSnapshot };
+
 export function useFlareState(): FlareState {
   return useSyncExternalStore(subscribe, getSnapshot);
 }

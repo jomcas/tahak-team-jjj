@@ -1,3 +1,4 @@
+import { reelClips } from '../src/modules/hike/memories/reel.ts';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
@@ -337,5 +338,39 @@ describe('safe Hike history persistence (50-Hike limit & write verification)', (
     );
     assert.deepEqual(events, ['persist']);
     assert.equal(store.getSnapshot().hikes.length, 50);
+  });
+});
+
+test('reels use walking order and original files, excluding coordinates and automatic stamps', () => {
+  const late = memory('late', 90, { caption: 'Sunset', captionAt: 'top', placeName: 'Private camp' });
+  const early = memory('early', 5, { kind: 'video', uri: 'file:///m/early.mp4' });
+  const original = [late, early];
+  assert.deepEqual(reelClips(original), [
+    { uri: early.uri, photoMs: 0, caption: '', top: false },
+    { uri: late.uri, photoMs: photoHoldMs('Sunset'), caption: 'Sunset', top: true },
+  ]);
+  assert.equal(original[0], late);
+  assert.deepEqual(reelClips([]), []);
+});
+
+test('reels normalize blank captions, clamp long captions, break distance ties by time, and skip empty URIs', () => {
+  const blank = memory('blank', 10, { caption: '   \n ', captionAt: 'top', capturedAtMs: 2000 });
+  const earlierAtSameSpot = memory('first', 10, {
+    caption: `  ${'a'.repeat(MAX_CAPTION_CHARS + 10)}  `,
+    captionAt: 'top',
+    capturedAtMs: 1500,
+  });
+  const missingUri = memory('missing', 5, { uri: '   ' });
+  const clips = reelClips([blank, missingUri, earlierAtSameSpot]);
+  assert.equal(clips.length, 2);
+  assert.equal(clips[0].uri, earlierAtSameSpot.uri);
+  assert.equal(clips[0].caption.length, MAX_CAPTION_CHARS);
+  assert.equal(clips[0].photoMs, photoHoldMs(clips[0].caption));
+  assert.equal(clips[0].top, true);
+  assert.deepEqual(clips[1], {
+    uri: blank.uri,
+    photoMs: photoHoldMs(undefined),
+    caption: '',
+    top: false,
   });
 });

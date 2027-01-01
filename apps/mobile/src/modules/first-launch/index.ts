@@ -1,5 +1,4 @@
-// First-launch setup (issue #13): language, permissions and the Assistant model download, on
-// one screen shown before the tabs until it is completed once. No tab of its own.
+// First-hike planning and optional practice before the tabs. Replay from Explore.
 // Dev only: tahak://setup/reset shows it again without uninstalling (see resetLink.ts).
 import type { FeatureModule } from '../types';
 import { listenForResetLinks } from './resetLink';

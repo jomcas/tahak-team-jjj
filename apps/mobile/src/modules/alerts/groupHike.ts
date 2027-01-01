@@ -17,9 +17,10 @@ export type GroupRole = 'leader' | 'member';
  * - `leading`: this phone started the Group Hike and shows its QR code.
  * - `joining`: this phone scanned a QR code and is looking for the leader.
  * - `joined`: the leader accepted this phone.
+ * - `reconnecting`: this phone was joined, lost the leader's radio link, and is looking for them again.
  * - `dissolved`: the group ended. See `endReason`.
  */
-export type GroupStatus = 'none' | 'leading' | 'joining' | 'joined' | 'dissolved';
+export type GroupStatus = 'none' | 'leading' | 'joining' | 'joined' | 'reconnecting' | 'dissolved';
 
 /** Why a group dissolved. */
 export type GroupEndReason = 'hike-ended' | 'left' | 'leader-ended' | 'leader-lost' | 'full';
@@ -57,7 +58,11 @@ export function startJoining(self: GroupMemberInfo, hikeId: string): GroupHike {
   return { status: 'joining', role: 'member', hikeId, self, leaderId: null, members: {}, endReason: null };
 }
 
-const isActive = (group: GroupHike) => group.status === 'leading' || group.status === 'joining' || group.status === 'joined';
+const isActive = (group: GroupHike) =>
+  group.status === 'leading' ||
+  group.status === 'joining' ||
+  group.status === 'joined' ||
+  group.status === 'reconnecting';
 
 /** Leader: may this member join? Not when full, not a duplicate of this phone. */
 export function canAdmit(group: GroupHike, member: GroupMemberInfo): boolean {
@@ -75,12 +80,23 @@ export function admitMember(group: GroupHike, member: GroupMemberInfo): GroupHik
 
 /** Member: the leader's roster arrived. The first one means this phone has joined. */
 export function applyRoster(group: GroupHike, leaderId: string, members: readonly GroupMemberInfo[]): GroupHike {
-  if (group.role !== 'member' || (group.status !== 'joining' && group.status !== 'joined')) return group;
+  if (
+    group.role !== 'member' ||
+    (group.status !== 'joining' && group.status !== 'joined' && group.status !== 'reconnecting')
+  ) {
+    return group;
+  }
   const next: Record<string, GroupMemberInfo> = {};
   for (const member of members) next[member.id] = member;
   // This phone is always in its own group, as itself.
   next[group.self.id] = group.self;
   return { ...group, status: 'joined', leaderId, members: next };
+}
+
+/** Member: the radio link to the leader dropped; keep everyone's roster entries while reconnecting. */
+export function markReconnecting(group: GroupHike): GroupHike {
+  if (group.role !== 'member' || group.status !== 'joined') return group;
+  return { ...group, status: 'reconnecting' };
 }
 
 /** A member left, or the leader lost them. This phone and the leader are never removed this way. */

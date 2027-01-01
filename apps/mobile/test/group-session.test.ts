@@ -52,12 +52,16 @@ function seeded(seed = 1) {
 
 /** One phone's Alerts store, as the session sees it through its seam. */
 function phoneStore() {
-  const members = new Map<string, { name: string; position: MemberPosition['position'] | null; alerts: Alert[] }>();
+  const members = new Map<
+    string,
+    { name: string; position: MemberPosition['position'] | null; alerts: Alert[]; outOfRange: boolean }
+  >();
   let stops: (() => void)[] = [];
   let attached: AlertTransport | null = null;
   const calls: string[] = [];
   const touch = (id: string, name: string) => {
-    const member = members.get(id) ?? { name, position: null, alerts: [] };
+    const member = members.get(id) ?? { name, position: null, alerts: [], outOfRange: false };
+    member.outOfRange = false;
     members.set(id, member);
     return member;
   };
@@ -84,6 +88,10 @@ function phoneStore() {
     removeMember(id: string) {
       members.delete(id);
     },
+    markMemberOutOfRange(id: string) {
+      const m = members.get(id);
+      if (m) m.outOfRange = true;
+    },
   };
 }
 
@@ -96,6 +104,8 @@ function groupPhone(air: FakeAir, id: string, seed: number, extra: Partial<Group
     attach: (remote) => store.attach(remote),
     detach: () => store.detach(),
     removeMember: (memberId) => store.removeMember(memberId),
+    markMemberOutOfRange: (memberId) => store.markMemberOutOfRange(memberId),
+    reconnectDelaysMs: [250],
     random: seeded(seed),
     log: () => {},
     ...extra,
@@ -169,7 +179,16 @@ describe('Group Hike session (in-memory Nearby, not real phones)', () => {
     // The leader's Hike ends (hikeStore goes to no Hike).
     await ben.session.hikeChanged(null);
     await settle();
-    assert.deepEqual(ben.session.getSnapshot(), { hikeId: null, group: null, qr: null, error: null, busy: false });
+    assert.deepEqual(ben.session.getSnapshot(), {
+      hikeId: null,
+      group: null,
+      qr: null,
+      route: null,
+      lastJoined: null,
+      reconnectedAt: null,
+      error: null,
+      busy: false,
+    });
     assert.equal(ben.store.members.size, 0);
     assert.deepEqual(ben.store.calls, ['attach', 'detach']);
     assert.equal(ben.link.advertisingAs, null);
@@ -207,18 +226,83 @@ describe('Group Hike session (in-memory Nearby, not real phones)', () => {
     await ben.session.end();
   });
 
-  test('losing the leader’s phone ends the group on the member, with its own note', async () => {
+  test('a radio drop marks members out of range, keeps any Flare Alert, and auto-reconnects', async () => {
     const air = new FakeAir();
     const ben = groupPhone(air, 'ben', 1);
     const ana = groupPhone(air, 'ana', 2);
     await ben.session.lead(1, 'Ben');
     await ana.session.join(2, 'Ana', ben.session.getSnapshot().qr as string);
     await settle();
+    ana.store.attached?.send({
+      id: `${SELF_ID}:1`,
+      type: 'flare',
+      memberId: SELF_ID,
+      memberName: 'This phone',
+      position: HERE,
+      time: 10,
+    });
+    await settle();
+    const anaId = ana.session.getSnapshot().group!.self.id;
+    assert.equal(ben.store.members.get(anaId)?.alerts[0]?.type, 'flare');
+
     (ana.link as FakeLink).outOfRange(ben.link.id);
     await settle();
-    assert.equal(ana.session.getSnapshot().group?.endReason, 'leader-lost');
-    assert.deepEqual(ana.store.calls, ['attach', 'detach']);
+    assert.equal(ana.session.getSnapshot().group?.status, 'reconnecting');
+    // Safety invariant: Ana and her active Flare Alert stay on Ben's map, marked out of range.
+    assert.equal(ben.store.members.get(anaId)?.outOfRange, true);
+    assert.equal(ben.store.members.get(anaId)?.alerts[0]?.type, 'flare');
+
+    // Auto-reconnects back into 'joined' and signals reconnectedAt.
+    await new Promise((resolve) => setTimeout(resolve, 320));
+    await settle();
+    assert.equal(ana.session.getSnapshot().group?.status, 'joined');
+    assert.ok(ana.session.getSnapshot().reconnectedAt !== null);
     await ben.session.end();
+    await settle();
+  });
+
+  test('pre-Hike lobby gathers members with QR v2 before binding to a Hike, and join times out cleanly', async () => {
+    const air = new FakeAir();
+    const ben = groupPhone(air, 'ben', 1);
+    const ana = groupPhone(air, 'ana', 2);
+    assert.equal(
+      await ben.session.openLead('Ben', { destinationId: 'mt-batulao', trailId: 'batulao-new-trail' }),
+      true,
+    );
+    assert.equal(ben.session.getSnapshot().hikeId, null);
+    assert.deepEqual(ben.session.getSnapshot().route, {
+      destinationId: 'mt-batulao',
+      trailId: 'batulao-new-trail',
+    });
+    // No Hike running yet does not close the lobby.
+    await ben.session.hikeChanged(null);
+    assert.equal(ben.session.getSnapshot().group?.status, 'leading');
+
+    const qr = ben.session.getSnapshot().qr as string;
+    assert.equal(await ana.session.openJoin('Ana', qr), true);
+    await settle();
+    assert.equal(ana.session.getSnapshot().group?.status, 'joined');
+    assert.deepEqual(ana.session.getSnapshot().route, {
+      destinationId: 'mt-batulao',
+      trailId: 'batulao-new-trail',
+    });
+    assert.equal(ben.session.getSnapshot().lastJoined?.name, 'Ana');
+
+    // Bind to started Hikes; ending Ben's Hike then dissolves it.
+    ben.session.bindHike(42);
+    ana.session.bindHike(99);
+    assert.equal(ben.session.getSnapshot().hikeId, 42);
+    assert.equal(ana.session.getSnapshot().hikeId, 99);
+    await ben.session.hikeChanged(null);
+    await settle();
+    assert.equal(ben.session.getSnapshot().group, null);
+
+    // Timeout when leader is not advertising.
+    const lone = groupPhone(air, 'lone', 3, { joinTimeoutMs: 35 });
+    assert.equal(await lone.session.openJoin('Lone', qr), true);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal(lone.session.getSnapshot().error, 'timeout');
+    assert.equal(lone.session.getSnapshot().group, null);
   });
 
   test('without the nearby-devices permission, nothing starts and nothing is plugged in', async () => {

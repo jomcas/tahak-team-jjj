@@ -11,20 +11,25 @@ export type MapMember = {
   id: string;
   /** Two letters on the dot, e.g. "AN". */
   initials: string;
-  /** The caption under the dot, e.g. "Ana (simulated)". */
+  /** The caption above the dot, e.g. "Ana" or "Dina · 4 min" when out of range. */
   label: string;
   /** What a screen reader says for the dot. */
   accessibilityLabel: string;
   latitude: number;
   longitude: number;
+  /** True when the radio link dropped or >90 s old; faded with dashed outline and clock badge. */
+  outOfRange?: boolean;
   /** ADR 0004: olive, or red with an icon only during a Deviation or a Flare. */
   dot: { fill: 'olive' | 'danger'; icon: 'map-marker-alert' | 'alarm-light' | null; pulse: boolean };
 };
 
 /**
- * Group Hike members on the map (#24, docs/plan.md): olive dots with initials and a name
- * caption; red with an icon during a Deviation, and a pulsing red ring during a Flare. A tap
- * centres the map on the member.
+ * Group Hike members on the map (#24, docs/plan.md):
+ * - Linked: olive dots with initials and name caption above.
+ * - Out of range: faded dashed outline, clock badge, and "Name · 4 min" caption so an old
+ *   position never looks live.
+ * - Deviation / Flare: red dot with icon (and pulsing red ring during a Flare), preserved
+ *   even if the radio link drops.
  */
 export function MemberMarkers({
   members,
@@ -36,7 +41,7 @@ export function MemberMarkers({
   return (
     <>
       {members.map((member) => (
-        <Marker key={member.id} id={`member-${member.id}`} lngLat={[member.longitude, member.latitude]} anchor="top">
+        <Marker key={member.id} id={`member-${member.id}`} lngLat={[member.longitude, member.latitude]} anchor="bottom">
           <MemberDotView member={member} onPress={onPress} />
         </Marker>
       ))}
@@ -50,8 +55,9 @@ const RING = 64;
 function MemberDotView({ member, onPress }: { member: MapMember; onPress: (member: MapMember) => void }) {
   const { colors } = useTheme();
   const danger = member.dot.fill === 'danger';
-  const fill = danger ? colors.danger : colors.primary;
-  const ink = danger ? colors.onDanger : colors.onPrimary;
+  const away = member.outOfRange === true;
+  const fill = danger ? colors.danger : away ? colors.surface : colors.primary;
+  const ink = danger ? colors.onDanger : away ? colors.ink : colors.onPrimary;
   const [pulse] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
@@ -71,9 +77,30 @@ function MemberDotView({ member, onPress }: { member: MapMember; onPress: (membe
       accessibilityRole="button"
       accessibilityLabel={member.accessibilityLabel}
       onPress={() => onPress(member)}
-      style={styles.wrap}
+      style={[styles.wrap, away && !danger ? styles.awayOpacity : null]}
       hitSlop={8}
     >
+      <View
+        style={[
+          styles.caption,
+          {
+            backgroundColor: away && !danger ? colors.butter : colors.surface,
+            borderColor: danger ? colors.danger : away ? colors.onButter : colors.line,
+          },
+        ]}
+      >
+        <Text
+          numberOfLines={1}
+          style={[
+            textStyles.label,
+            styles.captionText,
+            { color: away && !danger ? colors.onButter : colors.ink },
+          ]}
+        >
+          {member.label}
+        </Text>
+      </View>
+
       <View style={styles.ringBox}>
         {member.dot.pulse ? (
           <Animated.View
@@ -87,17 +114,27 @@ function MemberDotView({ member, onPress }: { member: MapMember; onPress: (membe
             ]}
           />
         ) : null}
-        <View style={[styles.dot, { backgroundColor: fill, borderColor: colors.surface }]}>
+        <View
+          style={[
+            styles.dot,
+            {
+              backgroundColor: fill,
+              borderColor: away && !danger ? colors.onButter : colors.surface,
+              borderStyle: away ? 'dashed' : 'solid',
+            },
+          ]}
+        >
           <Text style={[styles.initials, { color: ink }]}>{member.initials}</Text>
         </View>
         {member.dot.icon ? (
           <View style={[styles.icon, { backgroundColor: colors.surface, borderColor: colors.danger }]}>
             <MaterialCommunityIcons name={member.dot.icon} size={14} color={colors.danger} />
           </View>
+        ) : away ? (
+          <View style={[styles.icon, { backgroundColor: colors.butter, borderColor: colors.onButter }]}>
+            <MaterialCommunityIcons name="clock-outline" size={14} color={colors.onButter} />
+          </View>
         ) : null}
-      </View>
-      <View style={[styles.caption, { backgroundColor: colors.surface, borderColor: danger ? colors.danger : colors.line }]}>
-        <Text style={[textStyles.label, styles.captionText, { color: colors.ink }]}>{member.label}</Text>
       </View>
     </Pressable>
   );
@@ -106,8 +143,11 @@ function MemberDotView({ member, onPress }: { member: MapMember; onPress: (membe
 const styles = StyleSheet.create({
   wrap: {
     alignItems: 'center',
-    // The marker anchors at its top, so the dot's centre sits on the member's position.
-    marginTop: -RING / 2,
+    // Anchored at bottom so the dot's centre sits on the member's position with caption above.
+    marginBottom: -RING / 2,
+  },
+  awayOpacity: {
+    opacity: 0.85,
   },
   ringBox: {
     width: RING,
@@ -146,10 +186,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   caption: {
-    marginTop: -6,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 6,
+    marginBottom: -8,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 8,
     borderWidth: 1,
   },
   captionText: {

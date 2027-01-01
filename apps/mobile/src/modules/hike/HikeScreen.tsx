@@ -16,34 +16,43 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { EmptyState } from '../../shell/EmptyState';
+import offlineStrings from '../../i18n/offline.strings';
 import shellStrings from '../../i18n/shell.strings';
 import { usePreferences, useStrings, useTheme } from '../../settings/preferences';
+import { useConnectivity } from '../../shell/connectivity';
 import { FLOATING_HEADER_HEIGHT } from '../../shell/headerMetrics';
 import { minimizeHike, restoreHike, setHikeRunning } from '../../shell/hikeFrame';
 import { useHikeTools } from '../../shell/HikeToolsContext';
 import { focusTab } from '../../shell/navigation';
+import { OfflineEmptyState } from '../../shell/offline';
 import { textStyles } from '../../theme/typography';
 import {
   addSimulatedMember,
+  buildCrewOrder,
+  formatLastSeenAge,
   GroupAlertBanners,
   groupHikeAvailable,
+  GroupLobby,
   groupSession,
-  JoinScanner,
-  requestNearbyPermissions,
-  useGroupPositionSharing,
-  useGroupSession,
-  useMemberName,
   initials,
+  isMemberOutOfRange,
+  JoinScanner,
   memberDot,
   memberLabel,
   memberStatus,
   removeSimulatedMember,
+  requestNearbyPermissions,
   SimulatedMemberControls,
+  summarizeCrew,
+  useGroupPositionSharing,
+  useGroupSession,
+  useMemberName,
   useMembers,
   useSelfAlerts,
   type AlertPosition,
+  type CrewMemberInput,
 } from '../alerts';
+import { decodeJoinCode } from '../alerts/groupMessage';
 import alertStrings from '../alerts/strings';
 import { getPack, type DestinationPack, type Trail, type Waypoint } from '../destination-pack';
 import { openGuide, setGuideOpenHandler } from '../guides';
@@ -122,6 +131,7 @@ import {
 import * as Notifications from 'expo-notifications';
 import { dismissProgressNotifications, postProgress } from './progress/progressAlerts';
 import { actionOf, createProgressLedger, jumpOffNotice, summitNotice } from './progress/progressNotices';
+import { CrewStrip } from './ui/CrewStrip';
 import { DescentChoice } from './ui/DescentChoice';
 import { DeviationBanner } from './ui/DeviationBanner';
 import { GlanceOverlay } from './ui/GlanceOverlay';
@@ -140,6 +150,7 @@ import { RecoverHikeCard } from './ui/RecoverHikeCard';
 import { SimulationBar } from './ui/SimulationBar';
 import { ToolSheet } from './ui/ToolSheet';
 import { publishLiveHike } from './tools/liveHike';
+import { useWatchSync } from '../watch';
 import { TrailPickerCard, type HikeMode } from './ui/TrailPickerCard';
 import { WaypointsSheet } from './ui/WaypointsSheet';
 import type { IconName } from './ui/parts';
@@ -407,27 +418,53 @@ function DestinationMap({
   useGroupPositionSharing(hike ? position : null);
   const sa = useStrings(alertStrings);
   const memberRecords = useMembers();
+  const groupSessionView = useGroupSession();
+  const [mode, setMode] = useState<HikeMode>('solo');
+  const [memberName, setMemberName] = useMemberName();
+  const [scanning, setScanning] = useState(false);
+  const [lobbyRole, setLobbyRole] = useState<'leader' | 'member' | null>(null);
+  const [crewNow, setCrewNow] = useState(() => Date.now());
+  const hikeId = hike?.id ?? null;
+
+  const hasGroupPresence =
+    hike !== null &&
+    (groupSessionView.hikeId === hike.id || Object.keys(memberRecords).length > 0);
+  useEffect(() => {
+    if (!hasGroupPresence) return;
+    const timer = setInterval(() => setCrewNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, [hasGroupPresence]);
+
   const members = useMemo<MapMember[]>(
     () =>
       Object.values(memberRecords).flatMap((member) => {
         if (!member.position) return [];
         const status = memberStatus(member);
-        const label = memberLabel(member, sa);
+        const away = isMemberOutOfRange(member, crewNow);
+        const baseName = memberLabel(member, sa);
+        const age = away ? formatLastSeenAge(member.lastSeenAt, crewNow, sa) : null;
+        const label = away && status === 'ok' && age ? `${baseName} · ${age}` : baseName;
+        const accessibilityLabel =
+          status !== 'ok'
+            ? fill(sa.memberDotAlert, { name: baseName })
+            : away && age
+              ? fill(sa.memberDotAway, { name: baseName, age })
+              : fill(sa.memberDot, { name: baseName });
         return [
           {
             id: member.id,
             initials: initials(member.name),
             label,
-            accessibilityLabel: fill(status === 'ok' ? sa.memberDot : sa.memberDotAlert, { name: label }),
+            accessibilityLabel,
             latitude: member.position.latitude,
             longitude: member.position.longitude,
+            outOfRange: away,
             dot: memberDot(status),
           },
         ];
       }),
-    [memberRecords, sa],
+    [memberRecords, sa, crewNow],
   );
-  const hikeId = hike?.id ?? null;
   // The simulated member belongs to one Hike.
   useEffect(() => {
     if (hikeId === null) return;
@@ -443,10 +480,6 @@ function DestinationMap({
   const { colors } = useTheme();
   const ss = useStrings(shellStrings);
   const moduleTools = useHikeTools();
-  const groupSessionView = useGroupSession();
-  const [mode, setMode] = useState<HikeMode>('solo');
-  const [memberName, setMemberName] = useMemberName();
-  const [scanning, setScanning] = useState(false);
   // Full-screen Hike mode UI state, scoped to the active Hike so it resets cleanly between Hikes.
   const [hikeUi, setHikeUi] = useState<{
     hikeId: number | null;
@@ -679,11 +712,14 @@ function DestinationMap({
     : (pickable[0]?.id ?? null);
   const follow = hike !== null && unfollowedHikeId !== hike.id;
   const membersAlerting = Object.values(memberRecords).some((member) => memberStatus(member) !== 'ok');
+  const membersFlaring = Object.values(memberRecords).some((member) => memberStatus(member) === 'flare');
 
-  // A Deviation closes the camera (a full-screen Modal), so the warning is never hidden.
-  if (cameraOpen && deviation !== null) setCameraOpen(false);
-  // Any Deviation or Group Alert immediately wakes Glance and clears celebratory overlays.
-  if (glance && (deviation !== null || membersAlerting)) {
+  // Own Deviation or any Flare closes the camera (a full-screen Modal), so the emergency is never hidden.
+  // A teammate's Deviation alone waits until the camera closes.
+  if (cameraOpen && (deviation !== null || membersFlaring)) setCameraOpen(false);
+  // Any Deviation or Group Alert immediately wakes Glance, closes Live Stats (Phase 0 safety fix),
+  // and clears celebratory overlays so Alerts are never hidden.
+  if ((glance || statsOpen) && (deviation !== null || membersAlerting)) {
     setHikeUi({ hikeId, openTool: null, expanded: false, glance: false, statsOpen: false, timelapsePreview: false });
   }
   if (hike && activeMilestone && (deviation !== null || membersAlerting)) {
@@ -838,11 +874,118 @@ function DestinationMap({
     void postProgress(jumpOffNotice(s, { jumpOffName }), progressChannel);
   }, [nearJumpOffHikeId, jumpOffName, s, progressChannel]);
 
+  const activeGroup = hike !== null && groupSessionView.hikeId === hike.id ? groupSessionView.group : null;
   const groupActive =
-    hike !== null && (groupSessionView.hikeId === hike.id || members.length > 0 || (simulate && !hike.simulation));
+    hike !== null &&
+    ((activeGroup !== null && activeGroup.status !== 'none') ||
+      Object.keys(memberRecords).length > 0 ||
+      (simulate && !hike.simulation));
+
+  // Unified walking-order roster (this phone + linked group members + any simulated member).
+  const crewRows = useMemo(() => {
+    if (!groupActive) return [];
+    const inputs: CrewMemberInput[] = [];
+    const seenIds = new Set<string>();
+    if (activeGroup && Object.keys(activeGroup.members).length > 0) {
+      for (const info of Object.values(activeGroup.members)) {
+        seenIds.add(info.id);
+        const isSelf = info.id === activeGroup.self.id;
+        const live = isSelf ? null : (memberRecords[info.id] ?? null);
+        inputs.push({
+          id: info.id,
+          name: info.name,
+          isSelf,
+          isLeader: info.id === activeGroup.leaderId,
+          member: live,
+          position: isSelf ? position : (live?.position ?? null),
+        });
+      }
+    } else if (Object.keys(memberRecords).length > 0) {
+      // Simulation mode demo member without a Nearby group: still show walking order with this phone.
+      const selfName = memberName.trim() || s.soloHike;
+      inputs.push({
+        id: 'self-sim',
+        name: selfName,
+        isSelf: true,
+        isLeader: true,
+        member: null,
+        position,
+      });
+    }
+    for (const member of Object.values(memberRecords)) {
+      if (seenIds.has(member.id)) continue;
+      inputs.push({
+        id: member.id,
+        name: member.name,
+        simulated: member.simulated,
+        isSelf: false,
+        isLeader: false,
+        member,
+        position: member.position,
+      });
+    }
+    return buildCrewOrder({
+      roster: inputs,
+      selfPosition: position,
+      trail: entry?.line ?? null,
+      leg: view?.leg ?? 'up',
+      now: crewNow,
+    });
+  }, [groupActive, activeGroup, memberRecords, memberName, s.soloHike, position, entry?.line, view?.leg, crewNow]);
+
+  // The Wear OS app shows the same Hike on the wrist (apps/watch).
+  const watchStartedAt = hike?.startedAt ?? null;
+  const watchSimulated = hike !== null && (hike.restored ? hike.restored.simulated === true : hike.simulation !== null);
+  const watchInput = useMemo(
+    () =>
+      watchStartedAt === null
+        ? null
+        : {
+            startedAt: watchStartedAt,
+            simulated: watchSimulated,
+            view,
+            deviation,
+            position,
+            crew: crewRows.map((row) => ({ ...row, initials: initials(row.name) })),
+          },
+    [watchStartedAt, watchSimulated, view, deviation, position, crewRows],
+  );
+  useWatchSync(watchInput, language);
+
+  const crewSummary = useMemo(
+    () =>
+      summarizeCrew({
+        groupStatus: activeGroup?.status ?? null,
+        rows: crewRows,
+        now: crewNow,
+        ageStrings: sa,
+      }),
+    [activeGroup?.status, crewRows, crewNow, sa],
+  );
+
+  const crewStripAvatars = useMemo(
+    () =>
+      crewRows
+        .filter((row) => !row.isSelf)
+        .map((row) => ({ id: row.id, initials: initials(row.name), outOfRange: row.outOfRange })),
+    [crewRows],
+  );
+
+  const leaderUnlinkCount =
+    activeGroup && activeGroup.role === 'leader' && activeGroup.status === 'leading'
+      ? Math.max(0, Object.keys(activeGroup.members).length - 1)
+      : 0;
+
+  const glanceGroupLine = useMemo(() => {
+    if (!groupActive || crewRows.length === 0) return null;
+    if (crewSummary.kind === 'reconnecting') return s.glanceGroupReconnecting;
+    const awayCount = crewRows.filter((row) => !row.isSelf && row.outOfRange).length;
+    if (awayCount > 0) return fill(s.glanceGroupAway, { count: String(awayCount) });
+    return fill(s.glanceGroupAll, { count: String(crewRows.length) });
+  }, [groupActive, crewRows, crewSummary.kind, s.glanceGroupReconnecting, s.glanceGroupAway, s.glanceGroupAll]);
 
   // The dock keeps three buttons: Ask, the camera, More. Every other tool is a tile at the
-  // top of More (the Hike screen critique: a clean screen, with the camera one tap away).
+  // top of More (Group lives directly on the map in CrewStrip now, and no orange badge sits on More).
   const { dockLeft, dockRight, moreShortcuts } = useMemo(() => {
     const modules: DockToolItem[] = moduleTools.map((tool) => ({
       id: tool.id,
@@ -853,17 +996,18 @@ function DestinationMap({
     const left = modules.find((tool) => tool.id === 'ask') ?? modules[0] ?? null;
     const shortcuts: DockToolItem[] = modules.filter((tool) => tool !== left);
     shortcuts.push({ id: 'waypoints', label: s.toolWaypoints, icon: 'flag-variant-outline' });
-    if (groupActive) {
-      shortcuts.push({ id: 'group', label: s.toolGroup, icon: 'account-group-outline', badge: members.length > 0 });
+    // Keep Group reachable in More only during a real GPS Hike in Simulation Mode with no
+    // crew yet, so the demo "Add simulated member" control stays accessible.
+    if (simulate && hike && !hike.simulation && crewRows.length === 0) {
+      shortcuts.push({ id: 'group', label: s.toolGroup, icon: 'account-group-outline' });
     }
     const right: DockToolItem = {
       id: 'more',
       label: s.toolMore,
       icon: 'dots-horizontal',
-      badge: groupActive && members.length > 0,
     };
     return { dockLeft: left, dockRight: right, moreShortcuts: shortcuts };
-  }, [moduleTools, language, s.toolWaypoints, s.toolGroup, s.toolMore, groupActive, members.length]);
+  }, [moduleTools, language, s.toolWaypoints, s.toolGroup, s.toolMore, simulate, hike, crewRows.length]);
   // The map runs under the floating header; overlays start below it.
   // During time-lapse preview, hide the non-alert top chrome so the map and MemoryCard have room,
   // while keeping Deviation and Group Alerts always visible (ADR 0004).
@@ -1016,6 +1160,7 @@ function DestinationMap({
     setAppliedMap(pendingMap);
     setSummary(null);
     setSelectedTrailId(pendingMap.trailId);
+    if (pendingMap.mode) setMode(pendingMap.mode);
   }
 
   // Consume once, only after the requested map is in front. Keep all ordinary start notices.
@@ -1052,27 +1197,105 @@ function DestinationMap({
     onChooseDestination,
   ]);
 
+  // Phase 2: Gather in a lobby first, then start the Hike clock together.
+  // Pre-Hike trail notices (e.g. Mt. Ulap) are confirmed once on Start Hike in startFromLobby.
   const startGroup = useCallback(async () => {
-    if (!(await confirmTrailNotice(selectedTrailId))) return;
+    if (!selectedTrailId) return;
     if (!(await groupReady())) return;
-    const asked = start(selectedTrailId, { simulated: simulate });
-    const id = hikeStore.getSnapshot().hike?.id;
-    await asked;
-    if (id != null && hikeStore.getSnapshot().hike?.id === id) void groupSession.lead(id, memberName);
-  }, [confirmTrailNotice, groupReady, start, selectedTrailId, simulate, memberName]);
+    setLobbyRole('leader');
+    void groupSession.openLead(memberName, {
+      destinationId: pack.destination.id,
+      trailId: selectedTrailId,
+    });
+  }, [groupReady, selectedTrailId, memberName, pack.destination.id]);
 
   const joinScanned = useCallback(
     async (qr: string) => {
       setScanning(false);
-      if (!(await confirmTrailNotice(selectedTrailId))) return;
       if (!(await groupReady())) return;
-      const asked = start(selectedTrailId, { simulated: simulate });
-      const id = hikeStore.getSnapshot().hike?.id;
-      await asked;
-      if (id != null && hikeStore.getSnapshot().hike?.id === id) void groupSession.join(id, memberName, qr);
+      const decoded = decodeJoinCode(qr);
+      if (decoded?.destinationId && decoded.trailId) {
+        if (decoded.destinationId === pack.destination.id && entries.has(decoded.trailId)) {
+          setSelectedTrailId(decoded.trailId);
+        } else if (choices.some((choice) => choice.id === decoded.destinationId)) {
+          onChooseDestination(decoded.destinationId);
+        }
+      }
+      setLobbyRole('member');
+      void groupSession.openJoin(memberName, qr);
     },
-    [confirmTrailNotice, groupReady, start, selectedTrailId, simulate, memberName],
+    [groupReady, memberName, pack.destination.id, entries, choices, onChooseDestination],
   );
+
+  // If a joiner scanned a QR for another downloaded Destination, DestinationMap remounts for
+  // that Destination while groupSession stays open with hikeId === null. Re-adopt the lobby
+  // and select the leader's Trail automatically.
+  const preHikeLobbyOpen =
+    !hike &&
+    groupSessionView.hikeId === null &&
+    (groupSessionView.group !== null || groupSessionView.busy || groupSessionView.error !== null);
+  const effectiveLobbyRole: 'leader' | 'member' | null =
+    lobbyRole ?? (preHikeLobbyOpen ? (groupSessionView.group?.role ?? 'member') : null);
+  const qrRoute = groupSessionView.route;
+  const [appliedQrRoute, setAppliedQrRoute] = useState<typeof qrRoute>(null);
+  if (
+    preHikeLobbyOpen &&
+    qrRoute &&
+    qrRoute !== appliedQrRoute &&
+    qrRoute.destinationId === pack.destination.id &&
+    entries.has(qrRoute.trailId)
+  ) {
+    setAppliedQrRoute(qrRoute);
+    setSelectedTrailId(qrRoute.trailId);
+  }
+
+  const lobbyTrailId =
+    qrRoute && qrRoute.destinationId === pack.destination.id && entries.has(qrRoute.trailId)
+      ? qrRoute.trailId
+      : selectedTrailId;
+  const lobbyTrailName = (lobbyTrailId ? entries.get(lobbyTrailId)?.trail.name : null) ?? '';
+  const lobbyMissingDest =
+    effectiveLobbyRole === 'member' &&
+    qrRoute &&
+    !choices.some((choice) => choice.id === qrRoute.destinationId)
+      ? qrRoute.destinationId
+          .replace(/^mt-/i, 'Mt. ')
+          .replace(/[-_]+/g, ' ')
+          .replace(/\b\w/g, (ch) => ch.toUpperCase())
+      : null;
+  const lobbyTrailMatches: boolean | null =
+    effectiveLobbyRole === 'member' && qrRoute
+      ? qrRoute.destinationId === pack.destination.id && qrRoute.trailId === lobbyTrailId
+      : null;
+
+  const startFromLobby = useCallback(async () => {
+    const targetTrailId = lobbyTrailId;
+    if (!targetTrailId) return;
+    if (!(await confirmTrailNotice(targetTrailId))) return;
+    setLobbyRole(null);
+    setSummary(null);
+    const asked = start(targetTrailId, { simulated: simulate });
+    const id = hikeStore.getSnapshot().hike?.id;
+    if (id != null) groupSession.bindHike(id);
+    await asked;
+  }, [lobbyTrailId, confirmTrailNotice, start, simulate]);
+
+  const startSoloFromLobby = useCallback(async () => {
+    setLobbyRole(null);
+    await groupSession.end();
+    if (!selectedTrailId) return;
+    if (!(await confirmTrailNotice(selectedTrailId))) return;
+    setSummary(null);
+    void start(selectedTrailId, { simulated: simulate });
+  }, [selectedTrailId, confirmTrailNotice, start, simulate]);
+
+  const closeLobby = useCallback(() => {
+    setLobbyRole(null);
+    // Backing out before a Hike starts closes the temporary lobby link.
+    if (!hikeStore.getSnapshot().hike) {
+      void groupSession.end();
+    }
+  }, []);
 
   const recenter = useCallback(async () => {
     setUnfollowedHikeId(null);
@@ -1413,9 +1636,20 @@ function DestinationMap({
             }
           : openTool === 'group'
             ? {
-                icon: 'account-group-outline',
-                title: s.toolGroup,
-                subtitle: s.groupSubtitle,
+                icon: 'account-group',
+                title: sa.groupTitle,
+                subtitle: (() => {
+                  if (activeGroup && crewRows.length > 0) {
+                    if (activeGroup.role === 'leader') {
+                      return fill(sa.youLead, { count: String(crewRows.length) });
+                    }
+                    const leader = activeGroup.leaderId ? activeGroup.members[activeGroup.leaderId] : null;
+                    if (leader) {
+                      return fill(sa.leads, { name: leader.name, count: String(crewRows.length) });
+                    }
+                  }
+                  return s.groupSubtitle;
+                })(),
               }
             : {
                 icon: 'dots-horizontal',
@@ -1452,14 +1686,30 @@ function DestinationMap({
         <View pointerEvents="none" style={[styles.simFrame, { borderColor: colors.gps }]}>
           {/* During a simulated walk the merged Simulation · N× chip sits under the progress banner. */}
           {hike?.simulation ? null : (
-            <View style={[styles.simTag, { top: insets.top + 18, backgroundColor: colors.gps }]}>
+            <View
+              style={[
+                styles.simTag,
+                { top: insets.top + 18, left: Math.max(16, insets.left + 8), backgroundColor: colors.gps },
+              ]}
+            >
               <Text style={[textStyles.labelStrong, { color: colors.onPrimary }]}>{ss.simulationTag}</Text>
             </View>
           )}
         </View>
       ) : null}
       {showTop && !glance && !statsOpen ? (
-        <View style={[styles.top, { top: topStart }]} onLayout={onTopLayout} pointerEvents="box-none">
+        <View
+          style={[
+            styles.top,
+            {
+              top: topStart,
+              left: Math.max(12, insets.left + 8),
+              right: Math.max(12, insets.right + 8),
+            },
+          ]}
+          onLayout={onTopLayout}
+          pointerEvents="box-none"
+        >
           {hike && (deviation || !timelapsePreview) ? (
             // One slot: a Deviation takes the next Waypoint's place, so alerts never stack.
             // Shares the header row and stops short of SOS, which stays uncovered (ADR 0004).
@@ -1471,22 +1721,55 @@ function DestinationMap({
                 mapBearingDeg={mapBearingDeg}
               />
             ) : (
-              <NextWaypointBanner view={view} onPress={() => setOpenTool('waypoints')} />
+              <NextWaypointBanner
+                view={view}
+                placed={entry?.placed}
+                trailLengthM={entry?.line.lengthM}
+                onPress={() => setOpenTool('waypoints')}
+              />
             )}
             </View>
+          ) : null}
+          {hike && !timelapsePreview && membersAlerting ? (
+            <GroupAlertBanners
+              selfPosition={position}
+              compact={deviation !== null}
+              onShowOnMap={showMember}
+              onOpenGuides={() => setOpenTool('guides')}
+              onOpenGroup={() => setOpenTool('group')}
+            />
+          ) : hike && !timelapsePreview && groupActive && !deviation && crewRows.length > 0 ? (
+            <CrewStrip
+              avatars={crewStripAvatars}
+              state={crewSummary}
+              onPress={() => setOpenTool('group')}
+            />
           ) : null}
           {hike?.simulation && !timelapsePreview ? (
             <SimulationBar walk={hike.simulation} offTrailM={offTrailM}>
               <SimulatedMemberControls onAdd={addMember} />
             </SimulationBar>
           ) : null}
-          <GroupAlertBanners onShowOnMap={showMember} />
+          {(!hike || timelapsePreview) && membersAlerting ? (
+            <GroupAlertBanners
+              selfPosition={position}
+              compact={deviation !== null}
+              onShowOnMap={showMember}
+              onOpenGuides={() => setOpenTool('guides')}
+              onOpenGroup={() => setOpenTool('group')}
+            />
+          ) : null}
         </View>
       ) : null}
 
       {hike && entry && recording ? (
         glance ? (
-          <GlanceOverlay startedAt={hike.startedAt} view={view} onUnlock={() => setGlance(false)} />
+          <GlanceOverlay
+            startedAt={hike.startedAt}
+            view={view}
+            groupStatusLine={glanceGroupLine}
+            onUnlock={() => setGlance(false)}
+          />
         ) : statsOpen ? (
           <LiveStatsOverlay
             trailName={entry.trail.name}
@@ -1539,10 +1822,16 @@ function DestinationMap({
             ) : openTool === 'group' ? (
               <GroupHikeSheet
                 hikeId={hike.id}
-                members={members}
+                rows={crewRows}
+                now={crewNow}
                 showSimMemberControls={simulate && !hike.simulation}
                 onAddSimulatedMember={addMember}
+                onAddSomeone={() => {
+                  setOpenTool(null);
+                  setLobbyRole('leader');
+                }}
                 onShowMember={showMember}
+                onLeftGroup={() => setOpenTool(null)}
               />
             ) : (
               <MoreSheet
@@ -1554,6 +1843,7 @@ function DestinationMap({
                     ? { label: descentTrail ? descentTrail.trail.name : s.descentMoreSame, onPress: openDescent }
                     : null
                 }
+                leaderUnlinkCount={leaderUnlinkCount}
                 onGlance={openGlance}
                 onMinimize={minimizeToApp}
                 onEnd={finishHike}
@@ -1567,7 +1857,9 @@ function DestinationMap({
                 accessibilityLiveRegion="polite"
                 style={[styles.toast, { backgroundColor: colors.primary }]}
               >
-                <Text style={[textStyles.labelStrong, { color: colors.onPrimary }]}>{memoryNotice}</Text>
+                <Text style={[textStyles.labelStrong, styles.toastText, { color: colors.onPrimary }]}>
+                  {memoryNotice}
+                </Text>
               </View>
             ) : null}
             <HikeMapRail
@@ -1645,6 +1937,8 @@ function DestinationMap({
             selectedId={selectedTrailId}
             onSelect={setSelectedTrailId}
             simulation={simulate}
+            findingPosition={permission === 'granted' && !position}
+            groupAvailable={groupHikeAvailable()}
             onStart={() => {
               void confirmTrailNotice(selectedTrailId).then((proceed) => {
                 if (!proceed) return;
@@ -1709,6 +2003,20 @@ function DestinationMap({
         />
       ) : null}
       <JoinScanner visible={scanning} onClose={() => setScanning(false)} onScanned={(qr) => void joinScanned(qr)} />
+      {effectiveLobbyRole ? (
+        <GroupLobby
+          visible
+          role={effectiveLobbyRole}
+          destinationName={pack.destination.name}
+          trailName={lobbyTrailName}
+          hikeRunning={hike !== null}
+          trailMatches={lobbyTrailMatches}
+          missingDestinationName={lobbyMissingDest}
+          onStartHike={() => void startFromLobby()}
+          onStartSoloInstead={() => void startSoloFromLobby()}
+          onClose={closeLobby}
+        />
+      ) : null}
     </View>
   );
 }
@@ -1720,6 +2028,8 @@ function DestinationMap({
  */
 export function HikeScreen() {
   const s = useStrings(strings);
+  const off = useStrings(offlineStrings);
+  const { offline } = useConnectivity();
   const { colors } = useTheme();
   const latest = useLatestPack();
   const { hike: anyHike } = useSyncExternalStore(hikeStore.subscribe, hikeStore.getSnapshot);
@@ -1818,7 +2128,23 @@ export function HikeScreen() {
   if (latest.status === 'none') {
     return (
       <View style={styles.fill}>
-        <EmptyState icon="map-outline" title={s.emptyTitle} body={s.emptyBody} />
+        {offline ? (
+          <OfflineEmptyState
+            title={off.noMapTitle}
+            body={off.noMapBody}
+            actions={[
+              { label: off.openGuides, onPress: () => focusTab('guides') },
+              { label: off.browseMountains, onPress: () => focusTab('explore') },
+            ]}
+          />
+        ) : (
+          <OfflineEmptyState
+            icon="map-outline"
+            title={s.emptyTitle}
+            body={s.emptyBody}
+            actions={[{ label: off.findMountain, onPress: () => focusTab('explore') }]}
+          />
+        )}
         {recovered && anyHike === null ? (
           <RecoverHikeCard
             checkpoint={recovered}
@@ -1878,6 +2204,8 @@ const styles = StyleSheet.create({
   },
   toast: {
     alignSelf: 'center',
+    marginHorizontal: 16,
+    maxWidth: 460,
     borderRadius: 999,
     paddingHorizontal: 16,
     paddingVertical: 8,
@@ -1886,6 +2214,9 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
+  },
+  toastText: {
+    textAlign: 'center',
   },
   simFrame: {
     ...StyleSheet.absoluteFill,

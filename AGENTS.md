@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues are tracked in GitHub Issues (`jomcas/jajj-app-builders-2k26`) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues are tracked in GitHub Issues (`jomcas/tahak-team-jjj`) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

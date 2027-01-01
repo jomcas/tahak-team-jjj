@@ -6,8 +6,8 @@
 //                                      bytesDone and bytesTotal (error adds a message)
 //   getModelFiles()                    absolute paths of the model files, in manifest order
 //   startDownload() / pauseDownload()  the download runs at app level, on any tab
-//   <ModelGate>                        download progress until ready, then its children
-//   withModelGate(Screen)              the same, for a tab screen
+//   <ModelGate compact?>               what the Assistant does and its download, then its children
+//   withModelGate(Screen, { compact? }) the same, for a tab screen or (compact) the Hike sheet
 //   <ModelDownloadCard>                the size, progress and button, for the setup screen
 //
 // The files live in <external files dir>/assistant-models/ (MODEL_MANIFEST). To add a file
@@ -18,7 +18,7 @@
 import type { FeatureModule } from '../types';
 
 export type { ModelState, ModelStatus } from './downloader';
-export { formatBytes } from './format';
+export { formatBytes, percent } from './format';
 export { MODEL_MANIFEST, type ModelFile } from './manifest';
 export { ModelDownloadCard } from './ModelDownloadCard';
 export { ModelGate, withModelGate } from './ModelGate';

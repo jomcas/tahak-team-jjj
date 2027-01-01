@@ -5,7 +5,13 @@ import { useStrings, useTheme } from '../../settings/preferences';
 import { textStyles } from '../../theme/typography';
 import { fill } from '../hike/format';
 import strings from './strings';
-import { removeSimulatedMember, SIMULATED_MEMBER, triggerSimulatedIncident, useSimulatedMember } from './simulatedMember';
+import {
+  removeSimulatedMember,
+  SIMULATED_MEMBER,
+  toggleSimulatedOutOfRange,
+  triggerSimulatedIncident,
+  useSimulatedMember,
+} from './simulatedMember';
 
 /**
  * The demo controls for the simulated group member: add it, run its scripted incident (off
@@ -15,7 +21,7 @@ import { removeSimulatedMember, SIMULATED_MEMBER, triggerSimulatedIncident, useS
 export function SimulatedMemberControls({ onAdd, card = false }: { onAdd: () => void; card?: boolean }) {
   const s = useStrings(strings);
   const { colors } = useTheme();
-  const { present, incident } = useSimulatedMember();
+  const { present, incident, outOfRange } = useSimulatedMember();
   const buttonStyle = ({ pressed }: { pressed: boolean }) => [
     styles.button,
     { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.85 : 1 },
@@ -29,6 +35,16 @@ export function SimulatedMemberControls({ onAdd, card = false }: { onAdd: () => 
             <MaterialCommunityIcons name="account-alert" size={18} color={colors.ink} />
             <Text style={[textStyles.labelStrong, { color: colors.ink }]}>
               {fill(incident ? s.memberIncidentRunning : s.memberIncident, { name: SIMULATED_MEMBER.name })}
+            </Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={toggleSimulatedOutOfRange} style={buttonStyle}>
+            <MaterialCommunityIcons
+              name={outOfRange ? 'link-variant' : 'link-variant-off'}
+              size={18}
+              color={colors.ink}
+            />
+            <Text style={[textStyles.labelStrong, { color: colors.ink }]}>
+              {outOfRange ? s.memberReconnect : s.memberDropLink}
             </Text>
           </Pressable>
           <Pressable

@@ -139,7 +139,8 @@ The project uses a hybrid AI-assisted engineering workflow with:
 .
 ├── apps/
 │   ├── admin/          # Admin Portal (Vite + React)
-│   └── mobile/         # Android app (Expo)
+│   ├── mobile/         # Android app (Expo)
+│   └── watch/          # Wear OS companion (Kotlin), see its README
 ├── content/
 ├── docs/
 ├── scripts/            # dev-setup.sh: local backend in Docker

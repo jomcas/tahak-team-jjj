@@ -1,18 +1,23 @@
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, Switch, Text, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
+import offlineStrings from '../../i18n/offline.strings';
 import shell from '../../i18n/shell.strings';
 import { usePreferences, useStrings, useTheme } from '../../settings/preferences';
+import { useConnectivity } from '../../shell/connectivity';
 import { Segmented } from '../../shell/SettingsSheet';
 import { textStyles as t } from '../../theme/typography';
 import { listDownloaded, removePack, subscribe, type Destination } from '../destination-pack';
 import { hikeStore, memoryBytes, runningCheckpointStore } from '../hike';
+import { WatchRow } from '../watch';
 import { styles } from './parts';
 import strings from './strings';
 
 export function Preferences({ active }: { active?: string }) {
   const s = useStrings(strings),
-    ui = useStrings(shell);
+    ui = useStrings(shell),
+    off = useStrings(offlineStrings);
+  const { offline } = useConnectivity();
   const { colors: c } = useTheme();
   const prefs = usePreferences();
   const focused = useIsFocused();
@@ -52,7 +57,7 @@ export function Preferences({ active }: { active?: string }) {
     await removePack(id);
   };
   const confirm = (p: Destination) =>
-    Alert.alert(s.removePack, [p.name, s.removeHint].join('\n'), [
+    Alert.alert(s.removePack, [p.name, s.removeHint, offline ? off.removeWarning : null].filter(Boolean).join('\n'), [
       { text: s.cancel, style: 'cancel' },
       { text: s.remove, style: 'destructive', onPress: () => void remove(p.id).catch(() => Alert.alert(s.failed)) },
     ]);
@@ -82,6 +87,7 @@ export function Preferences({ active }: { active?: string }) {
           ]}
         />
       </View>
+      <WatchRow card />
       <View style={card}>
         <View style={styles.row}>
           <Text style={[t.heading, styles.grow, { color: c.ink }]}>{s.storage}</Text>

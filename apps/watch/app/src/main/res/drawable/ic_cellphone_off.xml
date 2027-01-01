@@ -1,0 +1,4 @@
+<!-- cellphone-off, Material Design Icons (Apache 2.0) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M2.39 1.73 1.12 3 5.02 6.89V21Q5.02 21.84 5.6 22.43Q6.19 23.02 6.98 23.02H17.02Q17.81 23.02 18.4 22.43Q18.98 21.84 18.98 21V20.91L20.86 22.73L22.12 21.47ZM17.02 18.98H6.98V8.91L17.02 18.89ZM17.02 5.02V13.78L18.98 15.8V3Q18.98 2.16 18.4 1.57Q17.81 0.98 17.02 0.98H6.98Q6.47 0.98 5.98 1.27Q5.48 1.55 5.25 2.02L8.25 5.02Z" />
+</vector>

@@ -12,3 +12,12 @@ test('app.config.js background colours match the day page token', () => {
   assert.equal(expo.backgroundColor, palettes.day.page);
   assert.equal(expo.android.adaptiveIcon.backgroundColor, palettes.day.page);
 });
+
+test('native splash uses the same mountain, size and page color as the animated handoff', () => {
+  const [, options] = expo.plugins.find(
+    (plugin: unknown) => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen',
+  );
+  assert.equal(options.backgroundColor, palettes.day.page);
+  assert.equal(options.image, './assets/tahak-mark-day.png');
+  assert.equal(options.imageWidth, 96);
+});

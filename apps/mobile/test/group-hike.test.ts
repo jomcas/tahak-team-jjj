@@ -75,6 +75,7 @@ describe('Group Hike messages', () => {
     },
     { v: 1, kind: 'alert', hikeId: 'gh-abcd1234', alert: alertOf('m-ana', 'Ana') },
     { v: 1, kind: 'leave', hikeId: 'gh-abcd1234', memberId: 'm-ana' },
+    { v: 1, kind: 'disconnected', hikeId: 'gh-abcd1234', memberId: 'm-ana' },
     { v: 1, kind: 'end', hikeId: 'gh-abcd1234' },
   ];
 
@@ -158,18 +159,25 @@ describe('Group Hike messages', () => {
 describe('Group Hike QR code', () => {
   const code = { hikeId: 'gh-4fk2p9xa', secret: 'K7PM3Q', leaderEndpointName: 'tahak-k7pm3q' };
 
-  test('holds the Hike id, the join secret and the leader endpoint name', () => {
+  test('holds the Hike id, the join secret and the leader endpoint name (v1 and v2 with Destination + Trail)', () => {
     const text = encodeJoinCode(code);
     assert.equal(text, 'TAHAK-GROUP|1|gh-4fk2p9xa|K7PM3Q|tahak-k7pm3q');
     assert.deepEqual(decodeJoinCode(text), code);
     assert.deepEqual(decodeJoinCode(`  ${text}\n`), code, 'a scanner may add whitespace');
+
+    const v2 = { ...code, destinationId: 'mt-batulao', trailId: 'batulao-new-trail' };
+    const textV2 = encodeJoinCode(v2);
+    assert.equal(textV2, 'TAHAK-GROUP|2|gh-4fk2p9xa|K7PM3Q|tahak-k7pm3q|mt-batulao|batulao-new-trail');
+    assert.deepEqual(decodeJoinCode(textV2), v2);
   });
 
   test('rejects anything that is not a Tahak Group Hike code this version reads', () => {
     for (const text of [
       '',
       'https://example.com',
+      'TAHAK-GROUP|3|gh-4fk2p9xa|K7PM3Q|tahak-k7pm3q',
       'TAHAK-GROUP|2|gh-4fk2p9xa|K7PM3Q|tahak-k7pm3q',
+      'TAHAK-GROUP|2|gh-4fk2p9xa|K7PM3Q|tahak-k7pm3q|mt-batulao|bad trail',
       'OTHER|1|gh-4fk2p9xa|K7PM3Q|tahak-k7pm3q',
       'TAHAK-GROUP|1|gh-4fk2p9xa|K7PM3|tahak-k7pm3q',
       'TAHAK-GROUP|1|gh-4fk2p9xa|K7PM0Q|tahak-k7pm3q',
@@ -186,6 +194,10 @@ describe('Group Hike QR code', () => {
     assert.throws(() => encodeJoinCode({ ...code, secret: 'abc' }));
     assert.throws(() => encodeJoinCode({ ...code, hikeId: 'a|b' }));
     assert.throws(() => encodeJoinCode({ ...code, leaderEndpointName: 'Ana' }));
+    assert.throws(() => encodeJoinCode({ ...code, destinationId: 'mt-batulao' }));
+    assert.throws(() => encodeJoinCode({ ...code, trailId: 'batulao-old' }));
+    assert.throws(() => encodeJoinCode({ ...code, destinationId: 'mt|batulao', trailId: 'old' }));
+    assert.throws(() => encodeJoinCode({ ...code, destinationId: 'mt-batulao', trailId: 'x'.repeat(65) }));
   });
 
   test('join secrets are six easy-to-read characters', () => {
@@ -251,16 +263,44 @@ describe('Group Hike member list', () => {
 
 // --- the transport, over an in-memory Nearby ---
 
-function phone(air: FakeAir, id: string, name: string, seed: number, helloTimeoutMs = 60_000) {
+function phone(
+  air: FakeAir,
+  id: string,
+  name: string,
+  seed: number,
+  helloTimeoutMs = 60_000,
+  reconnectDelaysMs: readonly number[] = [250],
+) {
   const link = air.add(`ep-${id}`);
-  const transport = new NearbyTransport({ link, self: { id, name }, random: seeded(seed), log: () => {}, helloTimeoutMs });
+  const transport = new NearbyTransport({
+    link,
+    self: { id, name },
+    random: seeded(seed),
+    log: () => {},
+    helloTimeoutMs,
+    reconnectDelaysMs,
+  });
   const alerts: Alert[] = [];
   const positions: MemberPosition[] = [];
   const left: string[] = [];
+  const disconnected: string[] = [];
+  let reconnected = 0;
   transport.onReceive((a) => alerts.push(a));
   transport.onPosition((p) => positions.push(p));
   transport.onMemberLeft((m) => left.push(m));
-  return { link, transport, alerts, positions, left };
+  transport.onMemberDisconnected((m) => disconnected.push(m));
+  transport.onReconnected(() => reconnected++);
+  return {
+    link,
+    transport,
+    alerts,
+    positions,
+    left,
+    disconnected,
+    get reconnected() {
+      return reconnected;
+    },
+  };
 }
 
 async function threePhoneGroup() {
@@ -423,14 +463,21 @@ describe('NearbyTransport (in-memory Nearby, not real phones)', () => {
     await assert.rejects(ana.transport.lead());
   });
 
-  test('losing the leader dissolves the group for a member', async () => {
-    const { ben, ana } = await threePhoneGroup();
+  test('losing the leader keeps members out of range and reconnects automatically when back in range', async () => {
+    const { ben, ana, cara } = await threePhoneGroup();
     ana.link.outOfRange(ben.link.id);
     await settle();
+    assert.equal(ana.transport.getGroup().status, 'reconnecting');
+    assert.deepEqual(names(ben.transport), ['Ben', 'Ana', 'Cara'], 'leader keeps disconnected hiker in roster');
+    assert.deepEqual(ben.disconnected, ['m-ana']);
+    assert.deepEqual(cara.disconnected, ['m-ana']);
+    assert.deepEqual(ben.left, []);
+
+    // Wait past the 250 ms reconnect backoff: Ana discovers Ben again and rejoins automatically.
+    await new Promise((resolve) => setTimeout(resolve, 320));
     await settle();
-    assert.equal(ana.transport.getGroup().status, 'dissolved');
-    assert.equal(ana.transport.getGroup().endReason, 'leader-lost');
-    assert.deepEqual(names(ben.transport), ['Ben', 'Cara']);
+    assert.equal(ana.transport.getGroup().status, 'joined');
+    assert.equal(ana.reconnected, 1);
     await ben.transport.endHike();
     await settle();
   });

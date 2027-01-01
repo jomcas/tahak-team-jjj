@@ -2,7 +2,9 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { Fragment, useEffect, useState, useSyncExternalStore, type ComponentProps } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import offlineStrings from '../../i18n/offline.strings';
 import { useStrings, useTheme } from '../../settings/preferences';
+import { useConnectivity } from '../../shell/connectivity';
 import type { Palette } from '../../theme/tokens';
 import { textStyles } from '../../theme/typography';
 import { asOfText, conditionText, dayLabel, rainText, tempsText, warningText, type Strings } from './format';
@@ -88,6 +90,8 @@ function DayRow({ day, label, s, colors }: { day: ShownDay; label: string; s: St
 export function createForecastCard(store: ForecastStore) {
   return function ForecastCard({ destinationId }: { destinationId: string }) {
     const s = useStrings(strings);
+    const off = useStrings(offlineStrings);
+    const { offline } = useConnectivity();
     const { colors } = useTheme();
     const key = destinationKey(destinationId);
     const { forecast, status } = useEntry(store, key);
@@ -139,11 +143,16 @@ export function createForecastCard(store: ForecastStore) {
           ))
         )}
 
-        {status === 'failed' ? (
+        {status === 'failed' && !offline ? (
           <Text style={[textStyles.label, { color: colors.muted }]}>{s.refreshFailed}</Text>
         ) : null}
 
-        {forecast !== undefined && status !== 'refreshing' ? (
+        {forecast === undefined || status === 'refreshing' ? null : offline ? (
+          <View style={styles.waiting}>
+            <MaterialCommunityIcons name="clock-outline" size={18} color={colors.muted} />
+            <Text style={[textStyles.label, styles.grow, { color: colors.muted }]}>{off.updatesWhenOnline}</Text>
+          </View>
+        ) : (
           <Pressable
             accessibilityRole="button"
             onPress={() => store.refreshKey(key)}
@@ -153,7 +162,7 @@ export function createForecastCard(store: ForecastStore) {
             <MaterialCommunityIcons name="refresh" size={18} color={colors.onTint} />
             <Text style={[textStyles.labelStrong, { color: colors.onTint }]}>{s.refresh}</Text>
           </Pressable>
-        ) : null}
+        )}
       </View>
     );
   };
@@ -208,6 +217,12 @@ const styles = StyleSheet.create({
   },
   numbers: {
     fontVariant: ['tabular-nums'],
+  },
+  waiting: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 44,
   },
   refresh: {
     flexDirection: 'row',

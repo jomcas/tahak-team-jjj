@@ -134,3 +134,21 @@ export type MountainRow = {
   sources: string[];
   updated_at?: string;
 };
+
+/** One verified, credited photo in public.mountain_photos / Storage 'mountain-photos'. */
+export type MountainPhotoRow = {
+  id: string;
+  mountain_id: string;
+  storage_path: string;
+  caption: string | null;
+  credit: string;
+  license: string;
+  source_url: string | null;
+  position: number;
+  is_cover: boolean;
+  width: number | null;
+  height: number | null;
+  bytes: number | null;
+  created_at: string;
+  updated_at: string;
+};

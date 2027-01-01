@@ -2,6 +2,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { usePreferences, useStrings, useTheme } from '../../settings/preferences';
+import { AirplaneCallNote } from '../../shell/offline/NeedsInternetCard';
 import { textStyles } from '../../theme/typography';
 import { getGuide, GuideIcon, openGuide } from '../guides';
 import { DISTRESS_GUIDES } from './lexicon';
@@ -43,6 +44,7 @@ export function DistressCard({ onOpened }: { onOpened?: () => void }) {
         <MaterialCommunityIcons name="phone" size={22} color={colors.onPrimary} />
         <Text style={[textStyles.bodyStrong, styles.primaryText, { color: colors.onPrimary }]}>{s.call911}</Text>
       </Pressable>
+      <AirplaneCallNote />
 
       <View style={styles.hint}>
         <MaterialCommunityIcons name="alarm-light-outline" size={18} color={colors.muted} />

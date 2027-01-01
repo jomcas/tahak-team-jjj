@@ -7,12 +7,14 @@
 //
 // Refreshing: on launch, on every return to the foreground, and every 30 s while the app is
 // open, a place is fetched when its Forecast is missing, over an hour old, or the last try
-// failed. There is no connectivity module, so "back online" is found by retrying (rules.ts).
+// failed. While the phone is known to be offline (src/shell/connectivity) nothing is tried, and a
+// return online refreshes at once. If the phone can't tell, retrying finds it (rules.ts).
 //
 // Public interface:
 //
 //   <ForecastCard destinationId />   the Destination screen's Forecast (Explore)
 //   <ForecastChip destinationId />   today's Forecast with its age, for the Hike panel
+//   useForecastAge(destinationId)   "2 hours ago", or null without a saved Forecast
 //   getForecast(key) / subscribeForecasts(listener)   the saved Forecast, for other modules
 //                                    (the Assistant's tools later); keys from destinationKey(id)
 //                                    or HERE_KEY
@@ -21,8 +23,10 @@
 // Weather warnings (thunderstorms, heavy rain, strong wind, extreme heat) are butter, never
 // red (ADR 0004). Thresholds in rules.ts.
 
+import { isOffline } from '../../shell/connectivity';
 import { listDownloaded, subscribe } from '../destination-pack';
 import type { FeatureModule } from '../types';
+import { createForecastAge } from './forecastAge';
 import { createForecastCard } from './ForecastCard';
 import { createForecastChip } from './ForecastChip';
 import { asyncStorage, fetchJson, keepFresh, lastKnownLocation } from './phone';
@@ -37,6 +41,7 @@ const store = createForecastStore({
   fetchJson,
   packs: { listDownloaded, subscribe },
   lastKnownLocation,
+  isOffline,
 });
 
 // Start from import time, not from a screen: the module has no tab, and a pack download or a
@@ -45,6 +50,7 @@ keepFresh(store);
 
 export const ForecastCard = createForecastCard(store);
 export const ForecastChip = createForecastChip(store);
+export const useForecastAge = createForecastAge(store);
 export const getForecast = (key: string) => store.getEntry(key).forecast ?? null;
 export const subscribeForecasts = store.subscribe;
 
