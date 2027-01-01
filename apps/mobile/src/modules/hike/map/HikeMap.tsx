@@ -8,7 +8,7 @@ import {
   type InitialViewState,
   type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native';
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from 'react';
 import type { NativeSyntheticEvent } from 'react-native';
 import { StyleSheet } from 'react-native';
 
@@ -39,6 +39,9 @@ export type HikeMapHandle = {
 };
 
 type Inset = { top: number; bottom: number };
+
+/** Where the map last came to rest. */
+type SettledView = Pick<ViewStateChangeEvent, 'center' | 'zoom' | 'bearing'> & Pick<CameraStop, 'padding'>;
 
 type HikeMapProps = {
   pack: DestinationPack;
@@ -84,14 +87,6 @@ const FIT_PADDING = { top: 48, right: 48, bottom: 140, left: 48 };
 const NO_INSET: Inset = { top: 0, bottom: 0 };
 
 /**
- * Moves the camera. Uses setStop because it is the one camera call that returns its promise, which
- * rejects when the map was removed first. That is harmless: the next map sets its own view.
- */
-function moveCamera(camera: CameraRef | null, stop: CameraStop): void {
-  camera?.setStop(stop).catch(() => {});
-}
-
-/**
  * The Destination's offline map: the pack's PMTiles basemap, its Trails, Waypoint pins and the
  * hiker's GPS dot, in the day or night style. Everything comes from the phone (ADR 0002).
  */
@@ -120,7 +115,16 @@ export const HikeMap = forwardRef<HikeMapHandle, HikeMapProps>(function HikeMap(
   const s = useStrings(strings);
   const camera = useRef<CameraRef>(null);
   // Where the hiker last left the map, so a theme switch (which remounts the map) keeps it.
-  const lastView = useRef<InitialViewState | null>(null);
+  const lastView = useRef<SettledView | null>(null);
+  // The padding the camera is using. MapLibre reports the centre of the padded area, so a view
+  // restored without its padding would shift the map. Fitting to bounds leaves no padding behind.
+  const cameraPadding = useRef<CameraStop['padding']>(undefined);
+  // Uses setStop because it is the one camera call that returns its promise, which rejects when
+  // the map was removed first. That is harmless: the next map sets its own view.
+  const moveCamera = useCallback((stop: CameraStop) => {
+    cameraPadding.current = 'center' in stop ? stop.padding : undefined;
+    camera.current?.setStop(stop).catch(() => {});
+  }, []);
 
   const mapStyle = useMemo(
     () => buildMapStyle({ mode, mapFileUri: pack.mapFileUri }),
@@ -180,14 +184,14 @@ export const HikeMap = forwardRef<HikeMapHandle, HikeMapProps>(function HikeMap(
     if (!position || mapRemounting) return;
     const first = !followStarted.current;
     followStarted.current = true;
-    moveCamera(camera.current, {
+    moveCamera({
       center: [position.longitude, position.latitude],
       padding,
       duration: first ? 600 : 400,
       zoom: FOLLOW_ZOOM,
       easing: 'ease',
     });
-  }, [follow, position, padding, mapRemounting]);
+  }, [follow, position, padding, mapRemounting, moveCamera]);
 
   const packView = useMemo<InitialViewState>(
     () =>
@@ -207,19 +211,19 @@ export const HikeMap = forwardRef<HikeMapHandle, HikeMapProps>(function HikeMap(
   const fitBottom = Math.max(FIT_PADDING.bottom, inset.bottom + 24);
   useEffect(() => {
     if (!mapReady || (activeTrailId !== null && !isReplaying) || !geojson.bounds || inset.bottom === 0) return;
-    moveCamera(camera.current, {
+    moveCamera({
       bounds: geojson.bounds,
       padding: { top: fitTop, right: FIT_PADDING.right, left: FIT_PADDING.left, bottom: fitBottom },
       duration: 600,
       easing: 'fly',
     });
-  }, [mapReady, activeTrailId, isReplaying, geojson.bounds, inset.bottom, fitTop, fitBottom]);
+  }, [mapReady, activeTrailId, isReplaying, geojson.bounds, inset.bottom, fitTop, fitBottom, moveCamera]);
 
   useImperativeHandle(
     ref,
     () => ({
       centerOn: ({ longitude, latitude }) =>
-        moveCamera(camera.current, {
+        moveCamera({
           center: [longitude, latitude],
           zoom: RECENTER_ZOOM,
           padding,
@@ -228,16 +232,19 @@ export const HikeMap = forwardRef<HikeMapHandle, HikeMapProps>(function HikeMap(
         }),
       resetNorth: () => {
         const last = lastView.current;
-        const center: [number, number] =
-          last && 'center' in last && last.center
-            ? [last.center[0], last.center[1]]
-            : position
-              ? [position.longitude, position.latitude]
-              : [pack.destination.longitude, pack.destination.latitude];
-        moveCamera(camera.current, { center, bearing: 0, duration: 400, easing: 'ease' });
+        const turn = { bearing: 0, duration: 400, easing: 'ease' as const };
+        // While following, the last settled view can be well behind the hiker.
+        if (follow && position) {
+          moveCamera({ ...turn, center: [position.longitude, position.latitude], padding, zoom: FOLLOW_ZOOM });
+        } else if (last) {
+          moveCamera({ ...turn, center: last.center, padding: last.padding });
+        } else {
+          const { longitude, latitude } = position ?? pack.destination;
+          moveCamera({ ...turn, center: [longitude, latitude], padding });
+        }
       },
     }),
-    [padding, position, pack.destination.longitude, pack.destination.latitude],
+    [follow, padding, position, pack.destination, moveCamera],
   );
 
   return (
@@ -251,7 +258,7 @@ export const HikeMap = forwardRef<HikeMapHandle, HikeMapProps>(function HikeMap(
       }}
       onRegionDidChange={(event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
         const { center, zoom, bearing } = event.nativeEvent;
-        lastView.current = { center, zoom, bearing };
+        lastView.current = { center, zoom, bearing, padding: cameraPadding.current };
         onBearingChange?.(bearing ?? 0);
       }}
       style={StyleSheet.absoluteFill}
@@ -336,7 +343,7 @@ function MapCamera({
   maxZoom,
 }: {
   cameraRef: RefObject<CameraRef | null>;
-  lastView: RefObject<InitialViewState | null>;
+  lastView: RefObject<SettledView | null>;
   packView: InitialViewState;
   minZoom: number;
   maxZoom: number;
