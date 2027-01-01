@@ -16,7 +16,7 @@ Run the tests with `./gradlew :app:testDebugUnitTest`.
 
 ## Use it with a real phone
 
-The two apps find each other only if they have the same application id and the same signing certificate. This build signs with `apps/mobile/android/app/debug.keystore`, so run `npx expo prebuild` in `apps/mobile` on the same computer first. The phone app must be rebuilt too, as it has a new native module (`apps/mobile/modules/tahak-watch`).
+The two apps find each other only if they have the same application id and the same signing certificate. Debug builds sign with `apps/mobile/android/app/debug.keystore`, and public builds with Tahak's private key (see [Releasing](../../docs/releasing.md)), so use a debug phone app with a debug watch app. For a debug build, run `npx expo prebuild` in `apps/mobile` on the same computer first. The phone app must be rebuilt too, as it has a new native module (`apps/mobile/modules/tahak-watch`).
 
 The phone app shows the link in Profile, Preferences, Watch, and in the first-hike tour's "Get ready for no signal" step: which step is missing, or a **Test the watch** button that makes the watch shake and waits for its answer. During a Hike the same row is in the More sheet. The phone finds the watch by the capability `tahak_watch`, and the watch finds the phone by `tahak_phone`.
 
