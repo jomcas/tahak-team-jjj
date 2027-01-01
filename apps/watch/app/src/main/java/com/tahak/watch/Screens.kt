@@ -25,11 +25,14 @@ data class Model(
     val sosOpen: Boolean = false,
     val attempt: Attempt = Attempt.NONE,
     val strobe: Boolean = false,
+    /** The phone is testing the link; on for a few seconds. */
+    val testing: Boolean = false,
 )
 
 sealed interface Screen {
     data object Idle : Screen
     data object Connecting : Screen
+    data object Linked : Screen
     data class OnTrail(val hike: Hike) : Screen
     data class OffTrail(val deviation: Deviation) : Screen
     data class Friend(val alert: MemberAlert) : Screen
@@ -53,12 +56,12 @@ fun Model.screen(): Screen {
         attempt == Attempt.SENDING -> Screen.SosSending
         attempt == Attempt.FAILED -> Screen.SosFailed(phone == Phone.OUT_OF_RANGE)
         sosOpen -> Screen.SosHold
-        hike == null -> Screen.Idle
+        hike == null -> if (testing) Screen.Linked else Screen.Idle
         phone == Phone.CHECKING -> Screen.Connecting
         // Nothing the phone said before it went quiet is shown as if it were live.
         phone.lost -> Screen.Lost(hike, phone == Phone.OUT_OF_RANGE)
         hike.deviation != null && hike.deviation.ackKey !in acked -> Screen.OffTrail(hike.deviation)
-        else -> hike.alerts.firstOrNull { it.ackKey !in acked }?.let(Screen::Friend) ?: Screen.OnTrail(hike)
+        else -> hike.alerts.firstOrNull { it.ackKey !in acked }?.let(Screen::Friend) ?: if (testing) Screen.Linked else Screen.OnTrail(hike)
     }
 }
 
@@ -90,6 +93,7 @@ val Screen.alarmKey: String?
         is Screen.Lost -> "lost"
         is Screen.FlareOn -> "flare-on"
         is Screen.SosFailed -> "flare-failed"
+        Screen.Linked -> "linked"
         else -> null
     }
 
@@ -98,6 +102,7 @@ fun Screen.buzz(): Buzz = when (this) {
     is Screen.Friend -> if (alert.flare) Buzz.LONG_REPEATING else Buzz.TWO_SHORT
     is Screen.Lost, is Screen.SosFailed -> Buzz.ONE_SHORT
     is Screen.FlareOn -> Buzz.ONE_LONG
+    Screen.Linked -> Buzz.TWO_SHORT
     else -> Buzz.NONE
 }
 

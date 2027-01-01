@@ -8,6 +8,7 @@ import { fill } from '../format';
 import { useProgressNotifications } from '../progress/progressAlerts';
 import { textStyles } from '../../../theme/typography';
 import { ForecastChip } from '../../forecast';
+import { WatchRow } from '../../watch';
 import strings from '../strings';
 import type { DockToolItem } from './HikeDock';
 import { SlideToConfirm } from './SlideToConfirm';
@@ -103,6 +104,8 @@ export function MoreSheet({
             <ForecastChip destinationId={destinationId} />
           </View>
         </View>
+
+        <WatchRow />
 
         <View style={[styles.row, { borderBottomColor: colors.line }]}>
           <View style={[styles.iconBox, { backgroundColor: colors.page }]}>

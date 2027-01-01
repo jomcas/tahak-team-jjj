@@ -78,6 +78,13 @@ class ScreensTest {
         assertEquals(setOf(key), stillShaken(setOf(key), Model()))
     }
 
+    @Test fun aLinkTestShakesButNeverCoversAnAlarm() {
+        assertEquals(Screen.Linked, model(null).copy(testing = true).screen())
+        assertEquals(Screen.Linked, model(calm).copy(testing = true).screen())
+        assertEquals(Buzz.TWO_SHORT, Screen.Linked.buzz())
+        assertEquals(model(sent).screen(), model(sent).copy(testing = true).screen())
+    }
+
     @Test fun distancesAndDirections() {
         assertEquals("620 m", formatDistance(620))
         assertEquals("990 m", formatDistance(994))

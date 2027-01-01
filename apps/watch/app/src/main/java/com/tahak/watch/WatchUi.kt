@@ -153,6 +153,7 @@ private fun Live(screen: Screen, model: Model, link: PhoneLink, holdScreen: (Boo
     when (screen) {
         Screen.Idle -> Idle()
         Screen.Connecting -> Message(R.drawable.ic_cellphone_wireless, Muted, LocalStrings.current.connecting)
+        Screen.Linked -> Message(R.drawable.ic_cellphone_wireless, Olive, LocalStrings.current.linked)
         is Screen.OnTrail -> OnTrail(screen.hike, openSos = { link.openSos(true) })
         is Screen.OffTrail -> OffTrail(screen.deviation) { link.gotIt(screen.deviation.ackKey) }
         is Screen.Friend -> Friend(screen.alert) { link.gotIt(screen.alert.ackKey) }
@@ -421,6 +422,7 @@ private fun Ambient(screen: Screen, heardAt: Long) {
         is Screen.Lost -> null to if (screen.outOfRange) s.outOfRange else s.notAnswering
         is Screen.FlareOn -> null to if (screen.phone.lost) s.lost(screen.phone) else s.flareOn
         is Screen.SosFailed -> null to s.notFired
+        Screen.Linked -> null to s.linked
         Screen.Connecting, Screen.SosSending -> null to s.connecting
         Screen.Idle, Screen.SosHold, Screen.Strobe -> null to null
     }

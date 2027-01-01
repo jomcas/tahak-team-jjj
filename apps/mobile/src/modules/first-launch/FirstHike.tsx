@@ -33,6 +33,7 @@ import { useConnectivity } from '../../shell/connectivity';
 import { NeedsInternetCard } from '../../shell/offline';
 import { useAttempt } from '../../shell/offline/useAttempt';
 import { requestMap } from '../hike/hikeStore';
+import { canLinkWatch, WatchRow } from '../watch';
 import { TahakIcon } from '../../theme/TahakIcon';
 import { Action, column, Copy, dayLabel, Enter, Heading, Steps, useMotion } from './TourUI';
 import { Practice } from './Practice';
@@ -520,6 +521,14 @@ export function FirstHike({ initial, onClose }: Props) {
                       </View>
                     </>
                   )}
+                  {/* Needs no internet, so it also shows while the downloads above have to wait. */}
+                  {stage === 'offline' && canLinkWatch ? (
+                    <>
+                      <Heading>{s.watch}</Heading>
+                      <Copy>{s.watchBody}</Copy>
+                      <WatchRow card />
+                    </>
+                  ) : null}
                 </>
               )}
             </>

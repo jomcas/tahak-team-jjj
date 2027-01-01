@@ -6,7 +6,19 @@
 
 import tahakWatch from '../../../modules/tahak-watch';
 import { fireFlare, flareStore, openFlareScreen, stopFlare } from '../flare';
-import { MIN_SEND_MS, parseWatchCommand, urgentKey, WATCH_STATE_VERSION, type WatchHike, type WatchState } from './watchState';
+import {
+  MIN_SEND_MS,
+  parseWatchCommand,
+  TEST_ANSWER_PATH,
+  TEST_PATH,
+  urgentKey,
+  WATCH_STATE_VERSION,
+  type WatchHike,
+  type WatchState,
+} from './watchState';
+
+/** How long the watch has to answer a test. */
+const TEST_MS = 6000;
 
 let hike: WatchHike | null = null;
 let lang: WatchState['lang'] = 'en';
@@ -43,6 +55,35 @@ function send() {
   }
 }
 
+/** The app's language, which the watch follows. Set at launch, before any Hike. */
+export function setWatchLanguage(language: WatchState['lang']): void {
+  lang = language;
+  send();
+}
+
+/** Makes the watch shake. True only once the watch itself has answered. */
+export function testWatch(): Promise<boolean> {
+  const native = tahakWatch;
+  if (!native) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const finish = (answered: boolean) => {
+      clearTimeout(timer);
+      answers.remove();
+      resolve(answered);
+    };
+    const answers = native.addListener('onCommand', ({ path }) => {
+      if (path === TEST_ANSWER_PATH) finish(true);
+    });
+    const timer = setTimeout(() => finish(false), TEST_MS);
+    native.send(TEST_PATH).then(
+      (sent) => {
+        if (!sent) finish(false);
+      },
+      () => finish(false),
+    );
+  });
+}
+
 /** The running Hike for the watch, or null when none is running. */
 export function publishWatchHike(next: WatchHike | null, language: WatchState['lang'] = lang): void {
   hike = next;
@@ -59,6 +100,7 @@ export function startWatchLink(): void {
   if (!tahakWatch) return;
   linkGlobals.tahakWatchStop?.();
   const commands = tahakWatch.addListener('onCommand', ({ path }) => {
+    if (path === TEST_ANSWER_PATH) return; // testWatch waits for it.
     const command = parseWatchCommand(path);
     console.log(`[watch] ${command ?? `ignored ${path}`}`);
     if (command === 'flare-fire') {

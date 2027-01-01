@@ -158,3 +158,24 @@ export function parseWatchCommand(path: string): WatchCommand | null {
   if (path === '/tahak/flare/stop') return 'flare-stop';
   return null;
 }
+
+/** "Shake, so I know you are there", and the watch's answer. Same paths in PhoneLink.kt. */
+export const TEST_PATH = '/tahak/test';
+export const TEST_ANSWER_PATH = '/tahak/test/ok';
+
+/** How far the link has got. Each step needs the ones before it. */
+export type WatchStep = 'none' | 'no-app' | 'away' | 'linked';
+export type WatchStatus = { step: WatchStep; name: string | null };
+
+/** Sums up the watches the phone knows; with more than one, the one that got furthest. */
+export function watchStatus(nodes: readonly { name: string; near: boolean; app: boolean }[]): WatchStatus {
+  const of = (step: WatchStep, match: (node: (typeof nodes)[number]) => boolean): WatchStatus | null => {
+    const node = nodes.find(match);
+    return node ? { step, name: node.name.trim() || null } : null;
+  };
+  return (
+    of('linked', (node) => node.app && node.near) ??
+    of('away', (node) => node.app) ??
+    of('no-app', () => true) ?? { step: 'none', name: null }
+  );
+}

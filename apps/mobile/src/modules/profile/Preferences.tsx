@@ -9,6 +9,7 @@ import { Segmented } from '../../shell/SettingsSheet';
 import { textStyles as t } from '../../theme/typography';
 import { listDownloaded, removePack, subscribe, type Destination } from '../destination-pack';
 import { hikeStore, memoryBytes, runningCheckpointStore } from '../hike';
+import { WatchRow } from '../watch';
 import { styles } from './parts';
 import strings from './strings';
 
@@ -86,6 +87,7 @@ export function Preferences({ active }: { active?: string }) {
           ]}
         />
       </View>
+      <WatchRow card />
       <View style={card}>
         <View style={styles.row}>
           <Text style={[t.heading, styles.grow, { color: c.ink }]}>{s.storage}</Text>

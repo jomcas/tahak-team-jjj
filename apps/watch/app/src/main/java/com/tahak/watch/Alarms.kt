@@ -115,6 +115,7 @@ class Alarms(private val context: Context, private val link: PhoneLink) {
             is Screen.Lost -> if (screen.outOfRange) s.outOfRange else s.notAnswering
             is Screen.FlareOn -> s.flareOn
             is Screen.SosFailed -> s.notFired
+            Screen.Linked -> s.linked
             else -> return
         }
         val where = when (screen) {

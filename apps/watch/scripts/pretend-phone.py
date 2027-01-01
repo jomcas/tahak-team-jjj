@@ -36,6 +36,7 @@ SCENES = {
     "lost": (HIKE, False, "OUT_OF_RANGE"),
     "not-answering": (HIKE, False, "NOT_ANSWERING"),
     "connecting": (HIKE, False, "CHECKING"),
+    "test": None,  # "Test the watch" on the phone
 }
 
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -46,9 +47,11 @@ p.add_argument("--list", action="store_true")
 a = p.parse_args()
 if a.list or not a.scene:
     print("\n".join(SCENES)); raise SystemExit
+home = os.environ.get("ANDROID_HOME", os.path.expanduser("~/Library/Android/sdk"))
+broadcast = [f"{home}/platform-tools/adb", *(["-s", a.serial] if a.serial else []), "shell", "am", "broadcast", "-n", "com.tahak.app/com.tahak.watch.DebugPhone"]
+if a.scene == "test":
+    subprocess.run([*broadcast, "--es", "test", "1"], check=True, stdout=subprocess.DEVNULL); raise SystemExit
 hike, flare, phone = SCENES[a.scene]
 state = {"v": 1, "at": int(time.time() * 1000), "lang": a.lang, "hike": hike, "flare": {"active": flare, "torch": flare}}
 text = base64.b64encode(json.dumps(state).encode()).decode()
-home = os.environ.get("ANDROID_HOME", os.path.expanduser("~/Library/Android/sdk"))
-subprocess.run([f"{home}/platform-tools/adb", *(["-s", a.serial] if a.serial else []), "shell", "am", "broadcast",
-                "-n", "com.tahak.app/com.tahak.watch.DebugPhone", "--es", "json", text, "--es", "phone", phone], check=True, stdout=subprocess.DEVNULL)
+subprocess.run([*broadcast, "--es", "json", text, "--es", "phone", phone], check=True, stdout=subprocess.DEVNULL)

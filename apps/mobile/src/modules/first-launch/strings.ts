@@ -16,6 +16,8 @@ const en = {
   offlineBody:
     'Download the map and Assistant separately while online. You can practice without either. Guides and the local Flare are built in.',
   assistant: 'Optional · On-device AI',
+  watch: 'Optional · Watch',
+  watchBody: 'Have a Wear OS watch? Link it now to see your Hike and feel alarms on your wrist.',
   save: 'Save plan & practice',
   when: 'Hike date · Optional',
   open: 'Decide later',
@@ -90,6 +92,8 @@ const fil: Record<keyof typeof en, string> = {
   offlineBody:
     'I-download nang hiwalay ang mapa at Assistant habang online. Puwedeng magsanay kahit wala nito. Kasama na ang mga gabay at Flare.',
   assistant: 'Opsyonal · AI sa phone',
+  watch: 'Opsyonal · Relo',
+  watchBody: 'May Wear OS na relo? I-link na ito para makita ang Hike at maramdaman ang mga alarma sa relo.',
   save: 'I-save at magsanay',
   when: 'Petsa ng akyat · Opsyonal',
   open: 'Mamaya na',

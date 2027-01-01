@@ -44,6 +44,7 @@ class Strings(
     val lastSeen: (String, Int) -> String,
     val startOnPhone: String,
     val connecting: String,
+    val linked: String,
     val channelHike: String,
     val channelAlarm: String,
     val directions: Map<Compass, String>,
@@ -89,6 +90,7 @@ private val en = Strings(
     lastSeen = { d, min -> if (min < 1) "$d, just now" else "$d, $min min ago" },
     startOnPhone = "Start a Hike on your phone",
     connecting = "Finding your phone…",
+    linked = "Linked to your phone",
     channelHike = "Hike in progress",
     channelAlarm = "Hike alarms",
     directions = mapOf(
@@ -137,6 +139,7 @@ private val fil = Strings(
     lastSeen = { d, min -> if (min < 1) "$d, kanina lang" else "$d, $min min na" }, // NEW
     startOnPhone = "Magsimula ng Hike sa phone mo", // NEW
     connecting = "Hinahanap ang phone…", // NEW
+    linked = "Naka-link na sa phone mo", // NEW
     channelHike = "Kasalukuyang naka-Hike",
     channelAlarm = "Mga alarma sa Hike", // NEW
     directions = mapOf(

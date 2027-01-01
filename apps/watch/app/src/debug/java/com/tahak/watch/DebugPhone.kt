@@ -13,6 +13,7 @@ class DebugPhone : BroadcastReceiver() {
         intent.getStringExtra("json")?.let {
             link.onState(String(Base64.decode(it, Base64.DEFAULT), Charsets.UTF_8), live = true, newest = true)
         }
+        if (intent.hasExtra("test")) return link.onTest()
         intent.getStringExtra("phone")?.let { link.debugPhone(Phone.valueOf(it)) }
     }
 }

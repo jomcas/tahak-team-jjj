@@ -8,6 +8,7 @@ import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +23,8 @@ private const val TAG = "TahakWatch"
 const val PHONE_CAPABILITY = "tahak_phone"
 const val STATE_PATH = "/tahak/state"
 const val PONG_PATH = "/tahak/pong"
+const val TEST_PATH = "/tahak/test"
+private const val TEST_ANSWER_PATH = "/tahak/test/ok"
 private const val PING_PATH = "/tahak/ping"
 private const val FIRE_PATH = "/tahak/flare/fire"
 private const val STOP_PATH = "/tahak/flare/stop"
@@ -29,6 +32,7 @@ private const val STOP_PATH = "/tahak/flare/stop"
 /** How long the phone has to confirm the Flare before the watch says it did not fire. */
 private const val FLARE_CONFIRM_MS = 6_000L
 private const val PONG_MS = 4_000L
+private const val TEST_SHOWN_MS = 5_000L
 
 /**
  * The watch's end of the link to the phone, and everything the watch knows. One per process,
@@ -103,6 +107,19 @@ class PhoneLink(private val context: Context) {
         if (!reachable) delay(3_000)
         check()
     }
+
+    /** The phone's "Test the watch": Alarms shakes for the Linked screen, and the phone hears back. */
+    fun onTest() {
+        _model.update { it.copy(phone = Phone.OK, heardAt = SystemClock.elapsedRealtime(), testing = true) }
+        scope.launch { send(TEST_ANSWER_PATH) }
+        testEnd?.cancel()
+        testEnd = scope.launch {
+            delay(TEST_SHOWN_MS)
+            _model.update { it.copy(testing = false) }
+        }
+    }
+
+    private var testEnd: Job? = null
 
     fun openSos(open: Boolean) = _model.update { it.copy(sosOpen = open, attempt = Attempt.NONE) }
 

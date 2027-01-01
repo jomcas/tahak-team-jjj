@@ -25,6 +25,7 @@ class PhoneListenerService : WearableListenerService() {
     }
 
     override fun onMessageReceived(event: MessageEvent) {
+        if (event.path == TEST_PATH) return runBlocking(Dispatchers.Main) { link.onTest() }
         if (event.path != PONG_PATH) return
         val state = String(event.data, Charsets.UTF_8)
         runBlocking(Dispatchers.Main) { link.onState(state, live = true, newest = true) }

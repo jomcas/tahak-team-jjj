@@ -18,6 +18,10 @@ Run the tests with `./gradlew :app:testDebugUnitTest`.
 
 The two apps find each other only if they have the same application id and the same signing certificate. This build signs with `apps/mobile/android/app/debug.keystore`, so run `npx expo prebuild` in `apps/mobile` on the same computer first. The phone app must be rebuilt too, as it has a new native module (`apps/mobile/modules/tahak-watch`).
 
+The phone app shows the link in Profile, Preferences, Watch, and in the first-hike tour's "Get ready for no signal" step: which step is missing, or a **Test the watch** button that makes the watch shake and waits for its answer. During a Hike the same row is in the More sheet. The phone finds the watch by the capability `tahak_watch`, and the watch finds the phone by `tahak_phone`.
+
+If a new icon in the phone app shows up blank, run `npx expo prebuild` again: the icon font is copied into `android/`.
+
 ## How it behaves
 
 - **The phone is pinged, not assumed.** A resting hiker causes no updates, so silence does not mean the phone is gone. The watch says "Phone out of range" or "Tahak isn't answering" only after a ping fails.
@@ -31,6 +35,7 @@ The two apps find each other only if they have the same application id and the s
 Everything so far ran on emulators with the pretend phone. These need a real watch and phone:
 
 - pairing, Bluetooth range and reconnecting
+- the Watch row finding a real watch, and the test's answer coming back
 - firing the Flare with the phone's screen off
 - how strong the shake feels, compass accuracy and battery use
 

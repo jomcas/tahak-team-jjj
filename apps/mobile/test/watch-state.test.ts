@@ -7,8 +7,11 @@ import {
   buildWatchHike,
   MAX_WATCH_MEMBERS,
   parseWatchCommand,
+  TEST_ANSWER_PATH,
+  TEST_PATH,
   urgentKey,
   type WatchHikeInput,
+  watchStatus,
 } from '../src/modules/watch/watchState.ts';
 
 const here = { latitude: 14.0457, longitude: 120.8029 };
@@ -118,4 +121,25 @@ test('only the two known commands do anything', () => {
   assert.equal(parseWatchCommand('/tahak/flare/fire'), 'flare-fire');
   assert.equal(parseWatchCommand('/tahak/flare/stop'), 'flare-stop');
   assert.equal(parseWatchCommand('/tahak/flare'), null);
+});
+
+test('the link shows the watch that got furthest', () => {
+  const bare = { name: 'Old watch', near: true, app: false };
+  const away = { name: 'Galaxy Watch6', near: false, app: true };
+  assert.deepEqual(watchStatus([]), { step: 'none', name: null });
+  assert.deepEqual(watchStatus([bare]), { step: 'no-app', name: 'Old watch' });
+  assert.deepEqual(watchStatus([bare, away]), { step: 'away', name: 'Galaxy Watch6' });
+  assert.deepEqual(watchStatus([bare, { ...away, near: true }]), { step: 'linked', name: 'Galaxy Watch6' });
+  assert.deepEqual(watchStatus([{ ...away, name: ' ' }]), { step: 'away', name: null });
+});
+
+test('the test paths are the ones the watch app uses, and never a Flare', () => {
+  const kotlin = readFileSync(
+    new URL('../../watch/app/src/main/java/com/tahak/watch/PhoneLink.kt', import.meta.url),
+    'utf8',
+  );
+  for (const path of [TEST_PATH, TEST_ANSWER_PATH]) {
+    assert.ok(kotlin.includes(`"${path}"`), path);
+    assert.equal(parseWatchCommand(path), null);
+  }
 });
