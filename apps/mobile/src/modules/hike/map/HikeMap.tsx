@@ -118,12 +118,12 @@ export const HikeMap = forwardRef<HikeMapHandle, HikeMapProps>(function HikeMap(
   // Where the hiker last left the map, so a theme switch (which remounts the map) keeps it.
   const lastView = useRef<SettledView | null>(null);
   // The padding the camera is using. MapLibre reports the centre of the padded area, so a view
-  // restored without its padding would shift the map. Fitting to bounds leaves no padding behind.
+  // restored without its padding would shift the map. Every move replaces it, bounds fits too.
   const cameraPadding = useRef<CameraStop['padding']>(undefined);
   // Uses setStop because it is the one camera call that returns its promise, which rejects when
   // the map was removed first. That is harmless: the next map sets its own view.
   const moveCamera = useCallback((stop: CameraStop) => {
-    cameraPadding.current = 'center' in stop ? stop.padding : undefined;
+    cameraPadding.current = stop.padding;
     camera.current?.setStop(stop).catch(() => {});
   }, []);
 
