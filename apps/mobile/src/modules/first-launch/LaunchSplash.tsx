@@ -9,23 +9,26 @@ void SplashScreen.preventAutoHideAsync().catch(() => {});
 SplashScreen.setOptions({ duration: 0, fade: false });
 
 const markSize = 96;
-// Exact landing center of the 192x192 mountain mark inside the 1092x244 wordmark (0.965 IoU).
-const secondAOffset = 183.88 / 1092;
-const secondABoxScale = 245.76 / 244;
+// The wordmark's viewBox, the same size as assets/tahak-wordmark-day.png.
+const WORDMARK_WIDTH = 1116;
+const WORDMARK_HEIGHT = 244;
+// Where the 192x192 mountain mark lands: as tall as the letters (y 8 to 236), between the H and the K.
+const secondAOffset = 178 / WORDMARK_WIDTH;
+const secondABoxScale = 271.3 / WORDMARK_HEIGHT;
 /** Keeps a margin in narrow split-screen windows and gives tablets a wordmark with some presence. */
 const wordmarkWidth = (windowWidth: number) => (windowWidth >= 600 ? 288 : Math.min(224, windowWidth - 64));
 
 // Vector copy of assets/tahak-mark-day.png (192x192) so frame 0 renders synchronously with no blank flash.
 const MARK_PATH =
-  'M86.5 5.5 L184.5 184.5 L113 185 L85.5 141.5 L59.5 184.5 L7 184 L8.5 163.5 L50.5 120.5 L73 143.5 L96.5 100.5 L167.5 165 L97.5 74.5 L69.5 113.5 L52.5 97.5 L8.5 149 L6.5 143.5 Z';
+  'M96 15.3 L188 176.7 L122.2 176.7 L96 138.5 L69.8 176.7 L4 176.7 L66.3 114.7 L82.9 130.7 L106.3 95.3 L157.2 136.4 L106.3 70.9 L82.6 107.3 L67.7 93.5 L22.7 143.8 Z';
 
-// Vector copies of T, A, H, K from assets/tahak-wordmark-day.png (1092x244, 0.977 IoU) so the
+// Vector copies of T, A, H, K from assets/tahak-wordmark-day.png (1116x244) so the
 // wordmark reveals synchronously without waiting on Android's asynchronous PNG decoder.
 const WORDMARK_LETTERS = [
   'M8 9 L176 9 L176 62 L120 62 L120 236 L59 236 L59 62 L8 62 Z',
   'M247 9 L283 9 L384 236 L320 236 L306.2 203 L217.8 203 L203 236 L135 236 Z M285.4 157 L240.1 157 L263.6 108.6 Z',
   'M393 8 L454 8 L454 92 L533 92 L533 8 L594 8 L594 236 L533 236 L533 146 L454 146 L454 236 L393 236 Z',
-  'M853 8 L914 8 L914 101 L997 8 L1074 8 L980 115 L1082 236 L1003 236 L914 138 L914 236 L853 236 Z',
+  'M877 8 L938 8 L938 101 L1021 8 L1098 8 L1004 115 L1106 236 L1027 236 L938 138 L938 236 L877 236 Z',
 ] as const;
 
 const MARK_COLOR = '#353F2A';
@@ -33,7 +36,7 @@ const MARK_COLOR = '#353F2A';
 /** A single cold-start transition. Navigation and the first-launch check run underneath. */
 export function LaunchSplash() {
   const wordWidth = wordmarkWidth(useWindowDimensions().width);
-  const wordHeight = (wordWidth * 244) / 1092;
+  const wordHeight = (wordWidth * WORDMARK_HEIGHT) / WORDMARK_WIDTH;
   const destinationX = wordWidth * secondAOffset;
   const destinationScale = (wordHeight * secondABoxScale) / markSize;
   const [progress] = useState(() => new Animated.Value(0));
@@ -120,7 +123,7 @@ export function LaunchSplash() {
           ],
         }}
       >
-        <Svg width={wordWidth} height={wordHeight} viewBox="0 0 1092 244">
+        <Svg width={wordWidth} height={wordHeight} viewBox={`0 0 ${WORDMARK_WIDTH} ${WORDMARK_HEIGHT}`}>
           {WORDMARK_LETTERS.map((d, i) => (
             <Path key={i} d={d} fill={MARK_COLOR} fillRule="evenodd" />
           ))}
