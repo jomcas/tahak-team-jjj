@@ -31,11 +31,11 @@ export function stepProgress(
   track: ProgressTrack,
   trail: PreparedTrail,
   position: LatLon,
-): { track: ProgressTrack; events: ProgressKind[] } {
+): { track: ProgressTrack; events: Exclude<ProgressKind, 'memory'>[] } {
   const location = locateOnTrail(position, trail, { nearAlongM: track.maxAlongM });
   if (!location) return { track, events: [] };
   const maxAlongM = Math.max(track.maxAlongM, location.distanceAlongM);
-  const events: ProgressKind[] = [];
+  const events: Exclude<ProgressKind, 'memory'>[] = [];
   let { summitPosted, jumpOffPosted } = track;
 
   if (!summitPosted && maxAlongM >= trail.lengthM - TURNAROUND_M) {

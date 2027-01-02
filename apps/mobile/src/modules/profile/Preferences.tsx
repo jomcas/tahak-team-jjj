@@ -9,7 +9,7 @@ import { useConnectivity } from '../../shell/connectivity';
 import { Segmented } from '../../shell/SettingsSheet';
 import { textStyles as t } from '../../theme/typography';
 import { listDownloaded, removePack, subscribe, type Destination } from '../destination-pack';
-import { hikeStore, memoryBytes, runningCheckpointStore } from '../hike';
+import { hikeStore, memoryBytes, runningCheckpointStore, useMemorySuggestions } from '../hike';
 import { WatchRow } from '../watch';
 import { styles } from './parts';
 import strings from './strings';
@@ -21,6 +21,7 @@ export function Preferences({ active }: { active?: string }) {
   const { offline } = useConnectivity();
   const { colors: c } = useTheme();
   const prefs = usePreferences();
+  const [suggestOn, setSuggestOn] = useMemorySuggestions();
   const focused = useIsFocused();
   const [packs, setPacks] = useState<Destination[]>([]);
   const [bytes, setBytes] = useState(0);
@@ -89,6 +90,13 @@ export function Preferences({ active }: { active?: string }) {
         />
       </View>
       <WatchRow card />
+      <View style={card}>
+        <View style={styles.row}>
+          <Text style={[t.bodyStrong, styles.grow, { color: c.ink }]}>{s.memorySuggestions}</Text>
+          <ThemedSwitch label={s.memorySuggestions} value={suggestOn} onValueChange={setSuggestOn} />
+        </View>
+        <Text style={[t.label, { color: c.muted }]}>{s.memorySuggestionsHint}</Text>
+      </View>
       <View style={card}>
         <View style={styles.row}>
           <Text style={[t.heading, styles.grow, { color: c.ink }]}>{s.storage}</Text>

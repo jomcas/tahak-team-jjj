@@ -1,7 +1,12 @@
-import { sendAlert } from '../../alerts';
+import { memberStatus, sendAlert } from '../../alerts';
+import { alertsStore } from '../../alerts/alertsStore';
+import { flareStore } from '../../flare';
 import { clearDeviationAlert, startDeviationAlert } from '../deviation/alerts';
 import { fill, formatDistance } from '../format';
-import { dismissProgressNotifications, postProgress } from '../progress/progressAlerts';
+import { checkpointCovered } from '../memories/checkpoints';
+import { getLiveMemories } from '../memories/liveMemories';
+import { hikeKey } from '../memories/memory';
+import { dismissMemorySuggestion, dismissProgressNotifications, postMemorySuggestion, postProgress } from '../progress/progressAlerts';
 import { formatClock } from '../trail/recording';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
@@ -42,11 +47,19 @@ export function endBackgroundHike(hikeId: string): Promise<void> {
   });
 }
 
+/** The Flare is on, or someone in the Group Hike is off the Trail or needs help. */
+function someoneNeedsHelp(): boolean {
+  return (
+    flareStore.getSnapshot().active ||
+    Object.values(alertsStore.getMembers()).some((member) => memberStatus(member) !== 'ok')
+  );
+}
+
 TaskManager.defineTask<HikeLocationTaskData>(HIKE_LOCATION_TASK, ({ data, error }) => enqueue(async () => {
   if (!error && data?.locations) {
     const state = await backgroundState.current();
     if (state && !endedHikes.has(state.hikeId)) {
-      const result = await backgroundState.process(state.hikeId, data.locations.map(({ coords, timestamp }) => ({ latitude: coords.latitude, longitude: coords.longitude, timestamp, accuracyM: coords.accuracy ?? undefined, altitudeM: coords.altitude ?? undefined })));
+      const result = await backgroundState.process(state.hikeId, data.locations.map(({ coords, timestamp }) => ({ latitude: coords.latitude, longitude: coords.longitude, timestamp, accuracyM: coords.accuracy ?? undefined, altitudeM: coords.altitude ?? undefined })), someoneNeedsHelp());
       if (endedHikes.has(state.hikeId)) return;
       for (const transition of result.transitions) {
         if (endedHikes.has(state.hikeId)) return;
@@ -60,12 +73,26 @@ TaskManager.defineTask<HikeLocationTaskData>(HIKE_LOCATION_TASK, ({ data, error 
             const time = formatClock(Math.max(0, (timestamp - state.startedAt) / 1000));
             await postProgress({ ...notice, body: fill(notice.body, { time }) }, text.channel);
           }
+        } else if (transition.event === 'memory') {
+          // At a checkpoint with the screen off: a silent "add a Memory?" that opens the camera.
+          const plan = result.state?.memoryPlan;
+          const stop = plan?.stops.find((item) => item.id === transition.checkpointId);
+          // Skipped if a later position in this batch already left the checkpoint.
+          const stillThere = result.state?.memory?.active?.id === transition.checkpointId;
+          const covered = stop && checkpointCovered(stop, getLiveMemories(hikeKey(state.startedAt)));
+          if (plan && stop && stillThere && !covered && AppState.currentState !== 'active') {
+            await postMemorySuggestion(stop.notice, plan.channel);
+          }
+        } else if (transition.event === 'memory-over') {
+          await dismissMemorySuggestion();
         } else if (transition.event === 'cleared') {
           sendAlert('deviation-cleared', { latitude, longitude }, { time: timestamp });
           await clearDeviationAlert();
         } else {
           sendAlert('deviation', { latitude, longitude }, { time: timestamp, offTrailM: transition.startedOffM });
           if (result.state?.alertText) await startDeviationAlert({ title: result.state.alertText.title, body: fill(result.state.alertText.body, { distance: formatDistance(transition.startedOffM) }) });
+          // A photo suggestion never stays beside the alert.
+          await dismissMemorySuggestion();
         }
       }
       if (endedHikes.has(state.hikeId)) return;

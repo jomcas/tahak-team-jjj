@@ -18,7 +18,7 @@ describe('Hike progress notifications', () => {
     const notice = summitNotice(s, { summitName: 'Mt. Batulao summit', elevationM: 811.4, movingTime: '01:22:05', hasWayDownChoice: false });
     assert.equal(notice.title, 'You reached Mt. Batulao summit!');
     assert.equal(notice.body, '811 m · 01:22:05 moving. Take a photo Memory?');
-    assert.equal(notice.action, 'open');
+    assert.equal(notice.action, 'camera');
   });
 
   test('with another Trail down from the top, it asks for the way down and opens that question', () => {
