@@ -3,7 +3,14 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 
 import { loadSetting, saveSetting } from '../../../settings/storage';
-import { PROGRESS_CHANNEL_ID, PROGRESS_NOTIFICATION_IDS, type ProgressNotice } from './progressNotices';
+import { memorySuggestions } from '../memories/suggestionSetting';
+import {
+  MEMORY_CHANNEL_ID,
+  PROGRESS_CHANNEL_ID,
+  PROGRESS_NOTIFICATION_IDS,
+  progressNotificationId,
+  type ProgressNotice,
+} from './progressNotices';
 
 // Posts the Hike progress notifications (progressNotices.ts). The channel is quieter than the
 // Deviation channel: default importance (a sound and a status-bar icon, no heads-up), and never
@@ -52,30 +59,28 @@ export function useProgressNotifications(): [boolean, (on: boolean) => void] {
   return [on, setProgressNotifications];
 }
 
-let channelReady: Promise<unknown> | null = null;
-function ensureChannel(text: { name: string; description: string }) {
+type ChannelText = { name: string; description: string };
+
+const channelReady = new Map<string, Promise<unknown>>();
+function ensureChannel(id: string, text: ChannelText, importance: Notifications.AndroidImportance) {
   if (Platform.OS !== 'android') return Promise.resolve();
-  channelReady ??= Notifications.setNotificationChannelAsync(PROGRESS_CHANNEL_ID, {
-    name: text.name,
-    description: text.description,
-    importance: Notifications.AndroidImportance.DEFAULT,
-    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-    showBadge: false,
-  }).catch(() => {
-    channelReady = null;
-  });
-  return channelReady;
+  let ready = channelReady.get(id);
+  if (!ready) {
+    ready = Notifications.setNotificationChannelAsync(id, {
+      name: text.name,
+      description: text.description,
+      importance,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      showBadge: false,
+    }).catch(() => channelReady.delete(id));
+    channelReady.set(id, ready);
+  }
+  return ready;
 }
 
-/** Posts one Hike progress notification, unless the hiker turned them off. */
-export async function postProgress(
-  notice: ProgressNotice,
-  channel: { name: string; description: string },
-): Promise<void> {
-  await load();
-  if (!enabled) return;
+async function post(notice: ProgressNotice, channelId: string, text: ChannelText, importance: Notifications.AndroidImportance) {
   try {
-    await ensureChannel(channel);
+    await ensureChannel(channelId, text, importance);
     await Notifications.scheduleNotificationAsync({
       identifier: notice.id,
       content: {
@@ -84,11 +89,33 @@ export async function postProgress(
         color: OLIVE,
         data: { progressAction: notice.action },
       },
-      trigger: Platform.OS === 'android' ? { channelId: PROGRESS_CHANNEL_ID } : null,
+      trigger: Platform.OS === 'android' ? { channelId } : null,
     });
   } catch {
     // Without notifications the in-app cards still say it.
   }
+}
+
+/** Posts one Hike progress notification, unless the hiker turned them off. */
+export async function postProgress(notice: ProgressNotice, channel: ChannelText): Promise<void> {
+  await load();
+  if (enabled) await post(notice, PROGRESS_CHANNEL_ID, channel, Notifications.AndroidImportance.DEFAULT);
+}
+
+/**
+ * Posts a Memory suggestion without a sound, unless the hiker turned off suggestions or all
+ * Hike progress notifications.
+ */
+export async function postMemorySuggestion(notice: ProgressNotice, channel: ChannelText): Promise<void> {
+  await Promise.all([load(), memorySuggestions.load()]);
+  if (enabled && memorySuggestions.enabled()) {
+    await post(notice, MEMORY_CHANNEL_ID, channel, Notifications.AndroidImportance.LOW);
+  }
+}
+
+/** The hiker moved on, answered, or is looking at the card: the suggestion is over. */
+export function dismissMemorySuggestion(): Promise<unknown> {
+  return Notifications.dismissNotificationAsync(progressNotificationId('memory')).catch(() => undefined);
 }
 
 /** The Hike ended (or the switch went off): its progress notifications are no longer news. */

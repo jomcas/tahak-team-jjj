@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { usePreferences, useStrings, useTheme } from '../../../settings/preferences';
 import { SettingsSheet } from '../../../shell/SettingsSheet';
 import { fill } from '../format';
+import { useMemorySuggestions } from '../memories/suggestionSetting';
 import { useProgressNotifications } from '../progress/progressAlerts';
 import { ThemedSwitch } from '../../../theme/ThemedSwitch';
 import { textStyles } from '../../../theme/typography';
@@ -46,6 +47,7 @@ export function MoreSheet({
   const { setThemeMode } = usePreferences();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [progressOn, setProgressOn] = useProgressNotifications();
+  const [suggestOn, setSuggestOn] = useMemorySuggestions();
 
   return (
     <View style={styles.fill}>
@@ -156,6 +158,17 @@ export function MoreSheet({
             value={progressOn}
             onValueChange={setProgressOn}
           />
+        </View>
+
+        <View style={[styles.row, { borderBottomColor: colors.line }]}>
+          <View style={[styles.iconBox, { backgroundColor: colors.page }]}>
+            <MaterialCommunityIcons name="camera-outline" size={20} color={colors.ink} />
+          </View>
+          <View style={styles.grow}>
+            <Text style={[textStyles.bodyStrong, { color: colors.ink }]}>{s.memorySwitchTitle}</Text>
+            <Text style={[textStyles.label, { color: colors.muted }]}>{s.memorySwitchSub}</Text>
+          </View>
+          <ThemedSwitch label={s.memorySwitchTitle} value={suggestOn} onValueChange={setSuggestOn} />
         </View>
 
         <Pressable

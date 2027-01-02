@@ -96,11 +96,14 @@ export function MilestoneEffects({
   milestone,
   topClearance,
   onDismiss,
+  onCapture,
   question,
 }: {
   milestone: MilestonePayload;
   topClearance: number;
   onDismiss: () => void;
+  /** Opens the camera for a Memory: the summit card's main button when given. */
+  onCapture?: () => void;
   /** A choice asked right on the card (the way down, at the summit), in place of the stats. */
   question?: ReactNode;
 }) {
@@ -425,16 +428,32 @@ export function MilestoneEffects({
             </View>
           ) : null}
 
+          {onCapture ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={onCapture}
+              style={({ pressed }) => [
+                styles.cta,
+                { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 },
+              ]}
+            >
+              <MaterialCommunityIcons name="camera-outline" size={20} color={colors.onPrimary} />
+              <Text style={[textStyles.bodyStrong, { color: colors.onPrimary }]}>{s.milestoneSummitCapture}</Text>
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityRole="button"
             onPress={onDismiss}
             style={({ pressed }) => [
               styles.cta,
-              { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 },
+              onCapture ? styles.ctaSecond : null,
+              { backgroundColor: onCapture ? colors.tint : colors.primary, opacity: pressed ? 0.85 : 1 },
             ]}
           >
-            <Text style={[textStyles.bodyStrong, { color: colors.onPrimary }]}>{actionLabel}</Text>
-            <MaterialCommunityIcons name="arrow-right" size={20} color={colors.onPrimary} />
+            <Text style={[textStyles.bodyStrong, { color: onCapture ? colors.onTint : colors.onPrimary }]}>
+              {actionLabel}
+            </Text>
+            <MaterialCommunityIcons name="arrow-right" size={20} color={onCapture ? colors.onTint : colors.onPrimary} />
           </Pressable>
         </Animated.View>
       </Pressable>
@@ -575,5 +594,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     paddingHorizontal: 18,
+  },
+  ctaSecond: {
+    marginTop: 0,
   },
 });

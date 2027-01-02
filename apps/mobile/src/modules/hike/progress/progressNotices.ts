@@ -2,19 +2,26 @@
 // network, ADR 0002), on their own channel, only shown while Tahak is in the background or the
 // screen is off (the notification handler in deviation/alerts.ts keeps them off the screen
 // while Tahak is open, where the summit and end cards already say it). Once per Hike each.
-// Pure (no imports), tested under plain Node.
+// The Memory suggestion at a checkpoint (memories/checkpoints.ts) is quieter still: its own
+// silent channel, once per checkpoint.
+// Pure (type-only imports), tested under plain Node.
+
+import type { MemoryCheckpoint } from '../memories/checkpoints.ts';
 
 export const PROGRESS_CHANNEL_ID = 'hike-progress';
 
-export type ProgressKind = 'summit' | 'jump-off';
+/** Silent: a sound at every campsite would be too much. */
+export const MEMORY_CHANNEL_ID = 'hike-memory-suggestions';
+
+export type ProgressKind = 'summit' | 'jump-off' | 'memory';
 
 /** What tapping the notification opens. */
-export type ProgressAction = 'way-down' | 'end-hike' | 'open';
+export type ProgressAction = 'way-down' | 'end-hike' | 'camera';
 
 /** One notification per kind, replaced rather than stacked. */
 // The prefix matches PROGRESS_NOTIFICATION_PREFIX in deviation/notificationIds.ts (the handler's rule).
 export const progressNotificationId = (kind: ProgressKind) => `tahak-progress-${kind}`;
-export const PROGRESS_NOTIFICATION_IDS = (['summit', 'jump-off'] as const).map(progressNotificationId);
+export const PROGRESS_NOTIFICATION_IDS = (['summit', 'jump-off', 'memory'] as const).map(progressNotificationId);
 
 export type ProgressStrings = {
   progressSummitTitle: string;
@@ -22,6 +29,14 @@ export type ProgressStrings = {
   progressSummitWayDown: string;
   progressJumpOffTitle: string;
   progressJumpOffBody: string;
+};
+
+export type CheckpointStrings = {
+  memoryAtPlace: string;
+  memoryAtCampsite: string;
+  memoryAtWater: string;
+  memoryAtHalfway: string;
+  memorySuggestNotice: string;
 };
 
 function fill(template: string, values: Record<string, string | number>): string {
@@ -37,7 +52,7 @@ export type ProgressNotice = {
 
 /**
  * The summit notification. When another Trail shares the top, it also asks for the way down
- * (one notification, not two), and tapping it opens that question.
+ * (one notification, not two), and tapping it opens that question. Otherwise it opens the camera.
  */
 export function summitNotice(
   s: ProgressStrings,
@@ -56,7 +71,7 @@ export function summitNotice(
     id: progressNotificationId('summit'),
     title: fill(s.progressSummitTitle, { summit: summitName }),
     body: hasWayDownChoice ? `${body} ${s.progressSummitWayDown}` : body,
-    action: hasWayDownChoice ? 'way-down' : 'open',
+    action: hasWayDownChoice ? 'way-down' : 'camera',
   };
 }
 
@@ -67,6 +82,27 @@ export function jumpOffNotice(s: ProgressStrings, { jumpOffName }: { jumpOffName
     title: fill(s.progressJumpOffTitle, { place: jumpOffName }),
     body: s.progressJumpOffBody,
     action: 'end-hike',
+  };
+}
+
+/** Names the map data uses when a place has no name of its own. */
+const UNNAMED = /^(camp ?site|water ?source)$/i;
+
+/** "You're at Peak 8 campsite", on the card over the map and in the notification. */
+export function checkpointTitle(s: CheckpointStrings, { kind, name }: Pick<MemoryCheckpoint, 'kind' | 'name'>): string {
+  if (kind === 'halfway') return s.memoryAtHalfway;
+  const place = name?.trim();
+  if (place && !UNNAMED.test(place)) return fill(s.memoryAtPlace, { place });
+  return kind === 'campsite' ? s.memoryAtCampsite : s.memoryAtWater;
+}
+
+/** At a checkpoint with the screen off: tapping it opens the camera. */
+export function memoryNotice(s: CheckpointStrings, checkpoint: Pick<MemoryCheckpoint, 'kind' | 'name'>): ProgressNotice {
+  return {
+    id: progressNotificationId('memory'),
+    title: checkpointTitle(s, checkpoint),
+    body: s.memorySuggestNotice,
+    action: 'camera',
   };
 }
 
@@ -91,5 +127,5 @@ export function createProgressLedger() {
 export function actionOf(data: unknown): ProgressAction | null {
   if (!data || typeof data !== 'object') return null;
   const action = (data as { progressAction?: unknown }).progressAction;
-  return action === 'way-down' || action === 'end-hike' || action === 'open' ? action : null;
+  return action === 'way-down' || action === 'end-hike' || action === 'camera' ? action : null;
 }

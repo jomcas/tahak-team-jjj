@@ -1,4 +1,5 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import type { ReactNode } from 'react';
 import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useStrings, useTheme } from '../../../settings/preferences';
@@ -13,6 +14,7 @@ import { PanelButton } from './parts';
  *   targets for outdoor/gloved hands).
  * - During a Deviation, the "Open Guide: Lost on the trail" card sits beside the rail so it
  *   stops covering the Trail line above.
+ * - Otherwise that spot holds the Memory suggestion at a checkpoint (`card`).
  * - One small attribution button, always.
  * - Location permission or no-fix message panel when GPS needs attention.
  */
@@ -25,6 +27,7 @@ export function HikeMapRail({
   onRecenter,
   onGlance,
   onOpenLostGuide,
+  card,
 }: {
   permission: LocationPermission;
   notice: string | null;
@@ -34,6 +37,7 @@ export function HikeMapRail({
   onRecenter: () => void;
   onGlance: () => void;
   onOpenLostGuide: () => void;
+  card?: ReactNode;
 }) {
   const { colors } = useTheme();
   const s = useStrings(strings);
@@ -75,7 +79,7 @@ export function HikeMapRail({
             <MaterialCommunityIcons name="chevron-right" size={20} color={colors.muted} />
           </Pressable>
         ) : (
-          <View style={styles.grow} pointerEvents="none" />
+          (card ?? <View style={styles.grow} pointerEvents="none" />)
         )}
 
         <View style={styles.rightStack} pointerEvents="box-none">

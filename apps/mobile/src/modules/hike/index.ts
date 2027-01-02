@@ -88,3 +88,4 @@ export {PastHikeRow} from './ui/PastHikesSheet';
 export type {SavedHike} from './memories/memory';
 export {runningCheckpointStore} from './runningCheckpointStore';
 export {MemoryCard} from './ui/MemoryCard';
+export {useMemorySuggestions} from './memories/suggestionSetting';

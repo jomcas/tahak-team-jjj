@@ -55,6 +55,7 @@ import {
 import { decodeJoinCode } from '../alerts/groupMessage';
 import alertStrings from '../alerts/strings';
 import { getPack, type DestinationPack, type Trail, type Waypoint } from '../destination-pack';
+import { useFlareActive } from '../flare';
 import { openGuide, setGuideOpenHandler } from '../guides';
 import {
   isDeviation,
@@ -89,6 +90,8 @@ import {
   updateLiveMemory,
   useLiveMemories,
 } from './memories/liveMemories';
+import { memoryCheckpoints } from './memories/checkpoints';
+import { useMemorySuggestion } from './memories/useMemorySuggestion';
 import { deleteMemoryMedia, storeMemoryMedia } from './memories/mediaStore';
 import {
   hikeKey,
@@ -130,7 +133,7 @@ import {
 } from './trail/recording';
 import * as Notifications from 'expo-notifications';
 import { dismissProgressNotifications, postProgress } from './progress/progressAlerts';
-import { actionOf, createProgressLedger, jumpOffNotice, summitNotice } from './progress/progressNotices';
+import { actionOf, createProgressLedger, jumpOffNotice, memoryNotice as memoryNoticeAt, summitNotice } from './progress/progressNotices';
 import { CrewStrip } from './ui/CrewStrip';
 import { DescentChoice } from './ui/DescentChoice';
 import { DeviationBanner } from './ui/DeviationBanner';
@@ -142,6 +145,7 @@ import { HikeSummarySheet } from './ui/HikeSummarySheet';
 import { LiveStatsOverlay } from './ui/LiveStatsOverlay';
 import { MemoryCamera, type CapturedMedia } from './ui/MemoryCamera';
 import { MemoryCard } from './ui/MemoryCard';
+import { MemorySuggestionCard } from './ui/MemorySuggestionCard';
 import type { CaptureContext } from './ui/MemoryReview';
 import { MilestoneEffects, type MilestonePayload } from './ui/MilestoneEffects';
 import { MoreSheet } from './ui/MoreSheet';
@@ -168,6 +172,11 @@ const NO_MEMORIES: Memory[] = [];
 
 /** A Trail with its line prepared for lookups and its Waypoints placed along it. */
 type TrailEntry = { trail: Trail; line: PreparedTrail; placed: PlacedWaypoint[] };
+
+/** The Trail's Memory checkpoints with their notifications, for the background task. */
+function memoryStops(entry: TrailEntry, s: (typeof strings)['en']) {
+  return memoryCheckpoints(entry.line, entry.placed).map((stop) => ({ ...stop, notice: memoryNoticeAt(s, stop) }));
+}
 
 function trailEntries(pack: DestinationPack): Map<string, TrailEntry> {
   const entries = new Map<string, TrailEntry>();
@@ -726,6 +735,19 @@ function DestinationMap({
     setMilestoneState((prev) => ({ ...prev, active: null }));
   }
 
+  // At a campsite, water source or halfway: "Add a Memory here?" over the map. Never while
+  // someone needs help.
+  const flareActive = useFlareActive();
+  const { checkpoint: memoryCheckpoint, dismiss: dismissMemoryCheckpoint } = useMemorySuggestion({
+    hike,
+    entry,
+    position,
+    blocked: deviation !== null || membersAlerting || flareActive,
+    taskOwned,
+    taskTrack: matchingTask?.memory ?? null,
+    memories: liveMemories,
+  });
+
   // Trigger "Good luck" when a new Hike starts, and "Summit reached" once the hiker tops out.
   // A Hike restored from a checkpoint skips the start card so resuming doesn't replay it.
   if (hike && entry) {
@@ -793,9 +815,15 @@ function DestinationMap({
     if (hike) setDescentAsk({ hikeId: hike.id, open: true, asked: true });
   }, [hike, setOpenTool]);
 
+  // The summit card stays underneath while it still asks for the way down.
+  const captureAtSummit = useCallback(() => {
+    if (descentOptions.length === 0) dismissMilestone();
+    setCameraOpen(true);
+  }, [descentOptions.length, dismissMilestone]);
+
   const summitCardShowing = activeMilestone?.kind === 'summit';
   // Tapping a Hike progress notification: back to the Hike, at the way-down question or at
-  // More (where Slide to end Hike is).
+  // More (where Slide to end Hike is), or with the camera open for a Memory.
   useEffect(() => {
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
       const action = actionOf(response.notification.request.content.data);
@@ -805,9 +833,15 @@ function DestinationMap({
       // The summit card asks for the way down itself; the dock asks only once it is closed.
       if (action === 'way-down' && !summitCardShowing) openDescent();
       else if (action === 'end-hike') setOpenTool('more');
+      else if (action === 'camera') {
+        setOpenTool(null);
+        dismissMemoryCheckpoint();
+        if (summitCardShowing) captureAtSummit();
+        else setCameraOpen(true);
+      }
     });
     return () => subscription.remove();
-  }, [openDescent, setOpenTool, summitCardShowing]);
+  }, [openDescent, setOpenTool, summitCardShowing, dismissMemoryCheckpoint, captureAtSummit]);
 
   // The simulated walk goes down the chosen Trail too.
   const simulation = hike?.simulation ?? null;
@@ -826,11 +860,11 @@ function DestinationMap({
 
   // Background tracking (Android) checks for a Deviation against the Trail being followed.
   const hikeStartedAt = hike?.startedAt ?? null;
-  const routeLine = entry?.line ?? null;
   useEffect(() => {
-    if (Platform.OS !== 'android' || hikeStartedAt === null || !routeLine || !reachedTop) return;
-    void backgroundState.retarget(String(hikeStartedAt), routeLine.coordinates).catch(() => undefined);
-  }, [hikeStartedAt, routeLine, reachedTop]);
+    if (Platform.OS !== 'android' || hikeStartedAt === null || !entry || !reachedTop) return;
+    void backgroundState.retarget(String(hikeStartedAt), entry.line.coordinates, memoryStops(entry, s)).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a language change must not restart the Deviation check
+  }, [hikeStartedAt, entry, reachedTop]);
 
   // Hike progress notifications (progress/): at the summit, with the way-down question when
   // another Trail shares the top, and back near the jump-off. Shown only while Tahak is in the
@@ -1075,7 +1109,7 @@ function DestinationMap({
                 jumpOffName: chosen.placed.find((placed) => placed.waypoint.type === 'jump_off')?.waypoint.name ?? chosen.trail.name,
               }),
             };
-            void backgroundState.open(String(active.startedAt), active.startedAt, chosen.line.coordinates, { title: s.deviationNotificationTitle, body: s.deviationNotificationBody }, options.backgroundDelay !== undefined ? buildBenchTimeline(chosen.line, active.startedAt, options.backgroundDelay) : undefined, progressText)
+            void backgroundState.open(String(active.startedAt), active.startedAt, chosen.line.coordinates, { title: s.deviationNotificationTitle, body: s.deviationNotificationBody }, options.backgroundDelay !== undefined ? buildBenchTimeline(chosen.line, active.startedAt, options.backgroundDelay) : undefined, progressText, { channel: { name: s.memoryChannelName, description: s.memoryChannelDescription }, stops: memoryStops(chosen, s) })
               .then(() => hikeStore.getSnapshot().hike?.id === id
                 ? hikeLocationLifecycle.start({ title: s.backgroundNotificationTitle, body: s.backgroundNotificationBody })
                 : 'permission-denied' as const)
@@ -1871,6 +1905,19 @@ function DestinationMap({
               onRecenter={recenter}
               onGlance={openGlance}
               onOpenLostGuide={openLostGuide}
+              // One question at a time: the way down and ending the Hike come first.
+              card={
+                memoryCheckpoint && !activeMilestone && !descentOpen && !view?.suggestEnd ? (
+                  <MemorySuggestionCard
+                    checkpoint={memoryCheckpoint}
+                    onCapture={() => {
+                      dismissMemoryCheckpoint();
+                      setCameraOpen(true);
+                    }}
+                    onDismiss={dismissMemoryCheckpoint}
+                  />
+                ) : undefined
+              }
             />
             <HikeDock
               recording={recording}
@@ -1971,6 +2018,7 @@ function DestinationMap({
             if (activeMilestone.kind === 'summit') setDescentAsk((prev) => ({ ...prev, open: false }));
             dismissMilestone();
           }}
+          onCapture={activeMilestone.kind === 'summit' && hike ? captureAtSummit : undefined}
           question={
             activeMilestone.kind === 'summit' && hike && climbedEntry && descentOptions.length > 0 ? (
               <DescentChoice
