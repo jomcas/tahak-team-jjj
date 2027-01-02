@@ -17,8 +17,8 @@ android {
         minSdk = 30 // Wear OS 3, the Galaxy Watch4 and newer
         targetSdk = 35
         // Above any phone versionCode, so the two APKs never clash in one store listing.
-        versionCode = 1_000_001
-        versionName = "0.1.0"
+        versionCode = 1_000_002
+        versionName = "0.1.1"
     }
 
     signingConfigs {
